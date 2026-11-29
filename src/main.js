@@ -5,7 +5,7 @@ const { Worker } = require('worker_threads');
 const store = require('./settings');
 const { settings, publicSettings } = store;
 const { petsDir, loadPet, slug, freeId, importPack, exportPack } = require('./pets');
-const { createPetWindow, petWindow, say, openSetup, openNewPet, newPetWindow } = require('./windows');
+const { createPetWindow, petWindow, say } = require('./windows');
 const menu = require('./menu');
 const aiJobs = require('./ai-jobs');
 
@@ -77,27 +77,8 @@ app.whenReady().then(() => {
   store.load();
   createPetWindow();
   menu.refreshTray();
-  selfTest();
   screen.on('display-metrics-changed', () => petWindow().webContents.send('work-area', screen.getPrimaryDisplay().workArea));
 });
-// dev only: PIXPAW_SELFTEST_SETUP=1 opens the key window, PIXPAW_SELFTEST_MOCK=photo runs a mock AI pet
-function selfTest() {
-  if (process.env.PIXPAW_SELFTEST_SETUP) openSetup();
-  if (process.env.PIXPAW_SELFTEST_NEWPET) {
-    openNewPet();
-    newPetWindow().webContents.once('did-finish-load', () => setTimeout(() => newPetWindow().webContents.executeJavaScript(
-      `document.getElementById('go').disabled = false; photo = ${JSON.stringify(process.env.PIXPAW_SELFTEST_NEWPET)}; document.getElementById('go').click();`), 4000));
-  }
-  const photo = process.env.PIXPAW_SELFTEST_MOCK;
-  if (!photo) return;
-  const id = freeId('selftest'), dir = path.join(petsDir(), id);
-  const worker = new Worker(path.join(__dirname, 'ai-worker.js'), { workerData: { photo, outDir: dir, name: 'Selftest', species: 'cat', quality: process.env.PIXPAW_SELFTEST_QUALITY || 'high', useMock: true } });
-  worker.on('message', (m) => {
-    if (m.type === 'progress') { console.log(`SELFTEST progress ${m.done}/${m.total} ${m.label}`); say({ text: `drawing ${m.label} (${m.done}/${m.total})`, secs: 60 }); }
-    if (m.type === 'done') { setPet(id); console.log('SELFTEST done, pet =', settings.pet); }
-    if (m.type === 'error') console.log('SELFTEST error', m.message);
-  });
-}
 
 app.on('second-instance', () => setHidden(false));
 app.on('window-all-closed', () => { const win = petWindow(); if (!win || win.isDestroyed()) app.quit(); });

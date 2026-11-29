@@ -63,16 +63,15 @@ function init(a) {
   });
   ipcMain.on('np-start', (_e, opts) => {
     if (aiBusy) return toNewPet('error', 'Already drawing a pet. Wait for it to finish.');
-    const fake = !!process.env.PIXPAW_SELFTEST_FAKE_AI;  // dev only
     const creds = cfCreds();
-    if (!creds && !fake) return toNewPet('error', 'Set up your Cloudflare key first: right click the pet → AI settings → Set up Cloudflare key.');
+    if (!creds) return toNewPet('error', 'Set up your Cloudflare key first: right click the pet → AI settings → Set up Cloudflare key.');
     const id = freeId(slug(opts.name)), dir = path.join(petsDir(), id);
     aiBusy = true;
     if (settings.hidden) setHidden(false);
     const status = (text) => say({ text, secs: 900 });
     status('drawing...');
     const worker = new Worker(path.join(__dirname, 'ai-worker.js'), {
-      workerData: { photo: opts.photo, outDir: dir, name: opts.name, species: opts.species, details: opts.details, quality: opts.quality, creds, interactive: true, useMock: fake },
+      workerData: { photo: opts.photo, outDir: dir, name: opts.name, species: opts.species, details: opts.details, quality: opts.quality, creds, interactive: true },
     });
     aiJob = worker;
     const end = () => { aiBusy = false; aiJob = null; };
@@ -81,11 +80,7 @@ function init(a) {
         toNewPet('progress', m);
         status(m.done === m.total ? 'almost done...' : `${m.label} (${m.done}/${m.total})`);
       } else if (m.type === 'pick') {
-        const w = newPetWindow();
-        if (w) {
-          toNewPet('pick', m); status('pick your favorite!');
-          if (fake) setTimeout(() => w.webContents.executeJavaScript("document.querySelector('#cands button:nth-child(2)').click()"), 8000);
-        }
+        if (newPetWindow()) { toNewPet('pick', m); status('pick your favorite!'); }
         else worker.postMessage({ index: 0 });  // window closed: keep the first drawing
       } else if (m.type === 'done') {
         end(); setPet(id); say('ta-da!'); toNewPet('done');
