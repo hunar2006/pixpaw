@@ -39,16 +39,18 @@ const FOUR_LEGGED = new Set(['cat', 'dog', 'hamster', 'rabbit', 'pet', 'puppy', 
 
 const detailText = (details) => (details ? ` Details about this pet: ${details}.` : '');
 const promptBase = (species, details) =>
-  `Turn the ${species} in image 1 into a cute chibi pixel art desktop pet sprite.${detailText(details)} One full body character, `
-  + 'side view, facing right, standing, centered with a wide margin, filling about 60 percent of the image height. '
-  + 'Keep its exact fur colors, markings, eye color and ear shape. Clean dark outline, flat shading, limited palette. '
-  + 'Plain solid magenta (#FF00FF) background, no shadow, no ground, no text.';
+  `Redraw the ${species} in image 1 as a brand new cute chibi pixel art desktop pet character.${detailText(details)} `
+  + 'Copy only who it is: fur or skin colors, patterns and markings, eye color, ear and face shape, and accessories such as a collar or tag. '
+  + 'Do not copy the photo\'s pose, posture, camera angle, crop, lighting or background. '
+  + 'New pose: sitting upright, three quarter view facing slightly right, head toward the viewer, big expressive eyes, small happy face, '
+  + 'full body with paws and tail visible, centered with a wide margin, filling about 60 percent of the image height. '
+  + 'Clean dark outline, flat shading, limited palette. Plain solid magenta (#FF00FF) background, no shadow, no ground, no text.';
 const promptRow = (species, details, cols, rows, n, frames) =>
-  `Image 1 is the reference pet sprite. Image 2 is a real photo of the same pet: use it only for exact colors, `
-  + `markings and accessories, never for style.${detailText(details)} Draw a sprite sheet of this exact same ${species}: a grid of ${cols} columns by `
+  `Image 1 is the reference pet sprite. Image 2 is a real photo of the same pet: use it only to check exact colors, `
+  + `markings and accessories; ignore its pose, angle, lighting and style.${detailText(details)} Draw a sprite sheet of this exact same ${species}: a grid of ${cols} columns by `
   + `${rows} rows of equal square cells, ${n} frames in total, on a plain solid magenta (#FF00FF) background. `
   + 'No borders, no grid lines, no text, no numbers. Each cell holds one full body frame, drawn at the same size '
-  + 'and the same position in every cell, filling about 70 percent of the cell height, side view, facing right, '
+  + 'and the same position in every cell, filling about 70 percent of the cell height, three quarter view facing right, '
   + `with the same colors, markings, proportions and pixel art style as image 1. Frames in reading order: ${frames}`;
 
 class RowError extends Error {}
