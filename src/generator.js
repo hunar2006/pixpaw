@@ -118,17 +118,48 @@ function hasTransparency(img) {
 }
 
 // Uses rembg (pip install "rembg[cpu]") when it's installed: best quality, still local.
+// Tries the rembg command, then python itself (pip's Scripts folder often isn't on PATH on Windows).
+// u2net: 176MB model, a few hundred MB of RAM. rembg's newer default can need several GB.
+const REMBG_PY = 'import sys; from rembg import remove, new_session; from PIL import Image; remove(Image.open(sys.argv[1]), session=new_session("u2net")).save(sys.argv[2])';
 function tryRembg(img) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixpaw-'));
   const inp = path.join(dir, 'in.png'), out = path.join(dir, 'out.png');
+  const attempts = [
+    ['rembg', ['i', '-m', 'u2net', inp, out]],
+    ['python', ['-c', REMBG_PY, inp, out]],
+    ['python3', ['-c', REMBG_PY, inp, out]],
+    ['py', ['-3', '-c', REMBG_PY, inp, out]],
+  ];
   try {
     writePng(img, inp);
-    const r = spawnSync('rembg', ['i', inp, out], { timeout: 180000, windowsHide: true });
-    if (r.status === 0 && fs.existsSync(out)) return decode(out);
-  } catch { /* not installed */ } finally {
+    for (const [cmd, args] of attempts) {
+      try {
+        const r = spawnSync(cmd, args, { timeout: 300000, windowsHide: true });
+        if (r.status === 0 && fs.existsSync(out)) return decode(out);
+      } catch { /* try the next one */ }
+    }
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
   return null;
+}
+
+const CUTOUT_HELP = "Couldn't cut your pet out of this photo (the background is too close to its colors).\n\n"
+  + 'Fix: install the background remover once, then try again:\n    pip install "rembg[cpu]"\n\n'
+  + 'Or use a photo with a plain background, or a PNG with the background already removed.';
+
+// the flood fill fallback fails quietly on busy or same colored backgrounds: catch the obvious cases
+function checkCutout(img) {
+  let n = 0, x0 = img.w, y0 = img.h, x1 = -1, y1 = -1;
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+    if (img.d[(y * img.w + x) * 4 + 3] < 128) continue;
+    n++;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  const cx = img.w / 2, cy = img.h / 2;
+  const coversCenter = x0 <= cx && cx <= x1 && y0 <= cy && cy <= y1;
+  if (n < img.w * img.h * 0.08 || n > img.w * img.h * 0.92 || !coversCenter) throw new Error(CUTOUT_HELP);
+  return img;
 }
 
 // Fallback: magic wand from the borders. Works for plain or soft backgrounds.
@@ -199,14 +230,22 @@ function crop(img) {
   return out;
 }
 
-function punch(img) { // saturation + contrast, and hard alpha
+function punch(img) { // lift dark pets, saturation + contrast, and hard alpha
   const d = img.d;
+  let sum = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] >= 128) { sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n++; }
+  }
+  const mean = n ? sum / n : 128;
+  // a black cat averages ~30: brighten so fur shading and eyes survive the outline and palette
+  const gamma = mean < 75 ? Math.log(55 / 255) / Math.log(Math.max(mean, 8) / 255) : 1;
   for (let i = 0; i < d.length; i += 4) {
     d[i + 3] = d[i + 3] >= 128 ? 255 : 0;
+    if (gamma !== 1) for (let k = 0; k < 3; k++) d[i + k] = 255 * Math.pow(d[i + k] / 255, gamma);
     const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
     for (let k = 0; k < 3; k++) {
-      let v = l + (d[i + k] - l) * 1.35;       // saturation
-      v = (v - 128) * 1.12 + 128;              // contrast
+      let v = l + (d[i + k] - l) * (gamma !== 1 ? 0.7 : 1.35);   // saturation (dark fur: calm the brown noise)
+      v = (v - 128) * (gamma !== 1 ? 1.25 : 1.12) + 128;   // contrast
       d[i + k] = Math.max(0, Math.min(255, v));
     }
   }
@@ -262,7 +301,7 @@ function outline(img) {
 
 function photoToSprite(file) {
   let img = fit(decode(file), 512);
-  if (!hasTransparency(img)) img = tryRembg(img) || floodRemove(img);
+  if (!hasTransparency(img)) img = tryRembg(img) || checkCutout(floodRemove(img));
   img = fit(crop(img), PIX - 2);
   punch(img);
   quantize(img, COLORS);
