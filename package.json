@@ -1,6 +1,6 @@
 {
   "name": "pixpaw",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Turn one photo into a pixel art desktop pet. Open source and offline.",
   "main": "src/main.js",
   "license": "MIT",
