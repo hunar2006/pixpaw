@@ -15,6 +15,9 @@ jobs:
       - run: npm ci
         env: { ELECTRON_SKIP_BINARY_DOWNLOAD: 1 }
       - run: npm test
+      # Windows checkouts get CRLF line endings, which Prettier would flag
+      - run: npm run lint
+        if: runner.os == 'Linux'
   python:
     strategy:
       matrix:
