@@ -6,6 +6,12 @@ const { settings } = require('./settings');
 const { petsDir, listPets } = require('./pets');
 const { openSetup } = require('./windows');
 
+// Start at login. Run from the repo (npm start), the OS has to launch the Electron binary with this app's
+// folder as an argument; an installed build launches itself.
+const loginOpts = () => (app.isPackaged ? {} : { path: process.execPath, args: [path.resolve(__dirname, '..')] });
+const startsAtLogin = () => app.getLoginItemSettings(loginOpts()).openAtLogin;
+const setStartAtLogin = (on) => app.setLoginItemSettings({ openAtLogin: on, ...loginOpts() });
+
 let tray, actions;
 
 function init(a) {
@@ -60,6 +66,16 @@ function menuTemplate() {
     { label: 'Roam around', type: 'checkbox', checked: settings.roam, click: (m) => update({ roam: m.checked }) },
     { label: 'Sounds', type: 'checkbox', checked: settings.sound, click: (m) => update({ sound: m.checked }) },
     { label: settings.hidden ? 'Show pet' : 'Hide pet', click: () => setHidden(!settings.hidden) },
+    ...(process.platform === 'linux'
+      ? []
+      : [
+          {
+            label: process.platform === 'darwin' ? 'Open at login' : 'Start with Windows',
+            type: 'checkbox',
+            checked: startsAtLogin(),
+            click: (m) => setStartAtLogin(m.checked),
+          },
+        ]),
     {
       label: 'Open pets folder',
       click: () => {
