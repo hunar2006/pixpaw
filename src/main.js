@@ -2,14 +2,20 @@ const { app, BrowserWindow, ipcMain, screen, powerMonitor, Menu, Tray, dialog, n
 const fs = require('fs');
 const path = require('path');
 const { Worker } = require('worker_threads');
+const { spawn } = require('child_process');
 
 const BUNDLED = path.join(__dirname, '..', 'assets', 'pets');
 const userDir = () => app.getPath('userData');
 const petsDir = () => path.join(userDir(), 'pets');
 const settingsFile = () => path.join(userDir(), 'settings.json');
-const DEFAULTS = { pet: 'kitten', size: 3, roam: true, sound: true, hidden: false };
+const AI_SCRIPT = path.join(__dirname, '..', 'ai', 'pixpaw_ai.py');
+const SPECIES = ['Cat', 'Dog', 'Hamster', 'Rabbit', 'Person', 'Other'];
+const DEFAULTS = {
+  pet: 'kitten', size: 3, roam: true, sound: true, hidden: false,
+  aiBackend: 'local', python: process.platform === 'win32' ? 'python' : 'python3',
+};
 
-let win, tray, settings;
+let win, tray, settings, aiBusy = false;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -102,6 +108,55 @@ async function newPetFromPhoto() {
   worker.once('error', (e) => dialog.showErrorBox("Couldn't make a pet", e.message));
 }
 
+// AI poses: runs ai/pixpaw_ai.py (FLUX.2 klein 4B, local GPU or your own Cloudflare account)
+async function newAiPet() {
+  if (aiBusy) return win.webContents.send('say', 'still drawing...');
+  const r = await dialog.showOpenDialog({
+    title: 'Pick one clear photo of your pet',
+    filters: [{ name: 'Photos', extensions: ['jpg', 'jpeg', 'png'] }],
+    properties: ['openFile'],
+  });
+  if (r.canceled || !r.filePaths[0]) return;
+  const pickSpecies = await dialog.showMessageBox({
+    message: "What's in the photo?", buttons: [...SPECIES, 'Cancel'], cancelId: SPECIES.length, noLink: true,
+  });
+  if (pickSpecies.response === SPECIES.length) return;
+  const species = pickSpecies.response === SPECIES.length - 1 ? 'pet' : SPECIES[pickSpecies.response].toLowerCase();
+  const file = r.filePaths[0];
+  const name = path.basename(file, path.extname(file));
+  const id = freeId(slug(name));
+  const dir = path.join(petsDir(), id);
+  if (settings.hidden) setHidden(false);
+
+  aiBusy = true;
+  let tail = '';
+  const status = (text) => win.webContents.send('say', { text, secs: 600 });
+  status('getting ready to draw...');
+  const child = spawn(settings.python, [AI_SCRIPT, file, dir, '--species', species, '--name', name, '--backend', settings.aiBackend], { windowsHide: true });
+  child.stdout.on('data', (d) => {
+    for (const line of d.toString().split(/\r?\n/)) {
+      const m = line.match(/^PROGRESS (\d+)\/(\d+) (.*)/);
+      if (m) status(m[1] === m[2] ? 'almost done...' : `drawing ${m[3]} (${m[1]}/${m[2]})`);
+      else if (line.trim()) tail = (tail + '\n' + line).slice(-1500);
+    }
+  });
+  child.stderr.on('data', (d) => { tail = (tail + d).slice(-1500); });
+  child.on('error', (e) => {
+    aiBusy = false;
+    win.webContents.send('say', 'oops');
+    dialog.showErrorBox('AI generator', `Couldn't run "${settings.python}": ${e.message}\n\nInstall Python 3.10+ and the packages in ai/requirements.txt.`);
+  });
+  child.on('close', (code) => {
+    aiBusy = false;
+    if (code === 0) { setPet(id); win.webContents.send('say', 'ta-da!'); }
+    else if (code !== null) {
+      win.webContents.send('say', 'oops');
+      fs.rmSync(dir, { recursive: true, force: true });
+      dialog.showErrorBox('AI pet failed', tail.trim() || `exit code ${code}`);
+    }
+  });
+}
+
 async function importPack() {
   const r = await dialog.showOpenDialog({ title: 'Pick a pet pack folder', properties: ['openDirectory'] });
   if (r.canceled || !r.filePaths[0]) return;
@@ -133,6 +188,11 @@ function menuTemplate() {
   const pets = listPets();
   return [
     { label: 'New pet from photo…', click: newPetFromPhoto },
+    { label: 'New AI pet from photo (beta)…', click: newAiPet },
+    { label: 'AI generator', submenu: [
+      { label: 'Local GPU (FLUX.2 klein 4B)', type: 'radio', checked: settings.aiBackend === 'local', click: () => update({ aiBackend: 'local' }) },
+      { label: 'Cloudflare (your free account)', type: 'radio', checked: settings.aiBackend === 'cloudflare', click: () => update({ aiBackend: 'cloudflare' }) },
+    ] },
     { label: 'Pets', submenu: Object.entries(pets).map(([id, p]) => ({ label: p.name, type: 'radio', checked: id === settings.pet, click: () => setPet(id) })) },
     { label: 'Import pet pack…', click: importPack },
     { label: 'Export this pet…', click: exportPack },

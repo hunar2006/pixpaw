@@ -1,0 +1,11 @@
+# core (all backends)
+pillow>=10
+numpy>=1.24
+# cutout of the photo (optional, recommended): BiRefNet through rembg
+rembg[cpu]>=2.0.60
+# --backend cloudflare
+requests>=2.31
+# --backend local: install PyTorch with CUDA first (https://pytorch.org/get-started/locally/), then:
+diffusers>=0.43
+transformers>=4.51
+accelerate>=1.0

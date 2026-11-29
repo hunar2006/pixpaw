@@ -40,7 +40,7 @@ async function start() {
     if (!s.roam && state === 'walk') setState('idle', 2);
   });
   api.on('pet', (p) => setPet(p));
-  api.on('say', (t) => say(t, 2.5));
+  api.on('say', (t) => (typeof t === 'string' ? say(t, 2.5) : say(t.text, t.secs)));
   api.on('work-area', (a) => { area = a; clampX(); });
 
   setupBattery();

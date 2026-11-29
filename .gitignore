@@ -1,3 +1,4 @@
 node_modules/
 dist/
 pets/
+__pycache__/
