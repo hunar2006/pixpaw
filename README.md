@@ -16,7 +16,9 @@ Free and open source (MIT). Quick pets are made entirely on your computer. AI pe
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 22.13 or newer.
+**Download:** grab the installer for your system from [Releases](https://github.com/hunar2006/pixpaw/releases) (Windows `.exe`, Mac `.dmg`, Linux `.AppImage`). The builds aren't code signed, so Windows shows a SmartScreen warning (More info → Run anyway) and Mac needs right click → Open the first time. Installed builds make AI pets with a free Cloudflare key; drawing on your own GPU needs the source version below.
+
+**From source** (needed for the GPU option). You need [Node.js](https://nodejs.org) 22.13 or newer.
 
 ```bash
 git clone https://github.com/hunar2006/pixpaw
