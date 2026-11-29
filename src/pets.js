@@ -2,6 +2,7 @@
 const { app, dialog, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { readPack } = require('./pack');
 
 const BUNDLED = path.join(__dirname, '..', 'assets', 'pets');
 const petsDir = () => path.join(app.getPath('userData'), 'pets');
@@ -12,10 +13,8 @@ function listPets() {
     if (!fs.existsSync(root)) continue;
     for (const id of fs.readdirSync(root)) {
       const dir = path.join(root, id);
-      try {
-        const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-        if (fs.existsSync(path.join(dir, 'sheet.png'))) pets[id] = { dir, name: m.name || id };
-      } catch { /* not a pet */ }
+      try { pets[id] = { dir, name: readPack(dir).name || id }; }
+      catch { /* not a pet, or one the pet window couldn't draw */ }
     }
   }
   return pets;
@@ -58,16 +57,20 @@ async function importPack() {
   const r = await dialog.showOpenDialog({ title: 'Pick a pet pack folder', properties: ['openDirectory'] });
   if (r.canceled || !r.filePaths[0]) return null;
   const src = r.filePaths[0];
-  try {
-    const m = JSON.parse(fs.readFileSync(path.join(src, 'manifest.json'), 'utf8'));
-    if (!fs.existsSync(path.join(src, 'sheet.png')) || !m.animations || !m.cell) throw new Error();
-    const id = freeId(slug(m.name || path.basename(src)));
-    fs.cpSync(src, path.join(petsDir(), id), { recursive: true });
-    return id;
-  } catch {
-    dialog.showErrorBox('Not a pet pack', 'The folder needs a manifest.json and a sheet.png.');
+  let m;
+  try { m = readPack(src); }
+  catch (e) {
+    dialog.showErrorBox('Not a pet pack', `${e.message}\n\nA pet pack is a folder with a manifest.json and a sheet.png. The README describes the format.`);
     return null;
   }
+  const id = freeId(slug(m.name || path.basename(src)));
+  try { fs.cpSync(src, path.join(petsDir(), id), { recursive: true }); }
+  catch (e) {
+    fs.rmSync(path.join(petsDir(), id), { recursive: true, force: true });
+    dialog.showErrorBox("Couldn't import the pet pack", e.message);
+    return null;
+  }
+  return id;
 }
 
 async function exportPack(petId) {
