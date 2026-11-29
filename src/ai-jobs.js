@@ -12,7 +12,7 @@ const { say, openSetup, openNewPet, newPetWindow, toNewPet } = require('./window
 const AI_SCRIPT = path.join(__dirname, '..', 'ai', 'pixpaw_ai.py');
 const SPECIES = ['Cat', 'Dog', 'Hamster', 'Rabbit', 'Person', 'Other'];
 
-let aiJob = null, aiBusy = false;
+let aiJob = null, aiBusy = false, pickPending = false;
 let actions;  // { update, setPet, setHidden } from main.js
 
 async function pickPhotoAndSpecies() {
@@ -61,6 +61,9 @@ function init(a) {
     const thumb = nativeImage.createFromPath(file).resize({ width: 160 }).toDataURL();
     return { path: file, thumb, name: path.basename(file, path.extname(file)).replace(/[_-]+/g, ' ').slice(0, 40) };
   });
+  // the worker waits for exactly one answer per pick: send it once, even on a double click or a closed window
+  const answerPick = (index) => { if (aiJob && pickPending) { pickPending = false; aiJob.postMessage({ index }); } };
+
   ipcMain.on('np-start', (_e, opts) => {
     if (aiBusy) return toNewPet('error', 'Already drawing a pet. Wait for it to finish.');
     const creds = cfCreds();
@@ -74,14 +77,17 @@ function init(a) {
       workerData: { photo: opts.photo, outDir: dir, name: opts.name, species: opts.species, details: opts.details, quality: opts.quality, creds, interactive: true },
     });
     aiJob = worker;
-    const end = () => { aiBusy = false; aiJob = null; };
+    const end = () => { aiBusy = false; aiJob = null; pickPending = false; };
     worker.on('message', (m) => {
       if (m.type === 'progress') {
         toNewPet('progress', m);
         status(m.done === m.total ? 'almost done...' : `${m.label} (${m.done}/${m.total})`);
       } else if (m.type === 'pick') {
-        if (newPetWindow()) { toNewPet('pick', m); status('pick your favorite!'); }
-        else worker.postMessage({ index: 0 });  // window closed: keep the first drawing
+        pickPending = true;
+        const w = newPetWindow();
+        if (!w) return answerPick(0);  // window closed: keep the first drawing
+        w.once('closed', () => answerPick(0));  // closed while choosing: same
+        toNewPet('pick', m); status('pick your favorite!');
       } else if (m.type === 'done') {
         end(); setPet(id); say('ta-da!'); toNewPet('done');
       } else if (m.type === 'error') {
@@ -91,7 +97,7 @@ function init(a) {
     });
     worker.once('error', (e) => { end(); toNewPet('error', e.message); });
   });
-  ipcMain.on('np-picked', (_e, index) => { if (aiJob) aiJob.postMessage({ index }); });
+  ipcMain.on('np-picked', (_e, index) => answerPick(index));
 }
 
 async function newAiPet() {
