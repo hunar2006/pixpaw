@@ -53,16 +53,16 @@ biscuit/
   "cell": 64,
   "facing": "right",
   "animations": {
-    "idle":    { "row": 0, "frames": 4, "fps": 5 },
-    "walk":    { "row": 1, "frames": 4, "fps": 8 },
-    "sit":     { "row": 2, "frames": 2, "fps": 2 },
-    "sleep":   { "row": 3, "frames": 2, "fps": 1.5 },
-    "wave":    { "row": 4, "frames": 4, "fps": 6 },
-    "smile":   { "row": 5, "frames": 4, "fps": 6 },
-    "cry":     { "row": 6, "frames": 4, "fps": 6 },
+    "idle": { "row": 0, "frames": 4, "fps": 5 },
+    "walk": { "row": 1, "frames": 4, "fps": 8 },
+    "sit": { "row": 2, "frames": 2, "fps": 2 },
+    "sleep": { "row": 3, "frames": 2, "fps": 1.5 },
+    "wave": { "row": 4, "frames": 4, "fps": 6 },
+    "smile": { "row": 5, "frames": 4, "fps": 6 },
+    "cry": { "row": 6, "frames": 4, "fps": 6 },
     "dragged": { "row": 7, "frames": 2, "fps": 4 },
-    "fall":    { "row": 8, "frames": 2, "fps": 1 },
-    "play":    { "row": 9, "frames": 6, "fps": 10 }
+    "fall": { "row": 8, "frames": 2, "fps": 1 },
+    "play": { "row": 9, "frames": 6, "fps": 10 }
   }
 }
 ```
@@ -92,10 +92,10 @@ biscuit/
 3. Right click → **New AI pet from photo…**: choose a photo, say what animal it is, optionally describe it ("black cat, yellow green eyes, purple collar with a star tag"), and pick a quality
 4. Pick your favorite of the base drawings, then wait a few minutes
 
-| Quality | What it does | Free pets a day |
-|---|---|---|
-| **High** (default) | Pick from 4 base drawings, 1.5x bigger canvases, 96px frames, every animation drawn twice and the best kept | about 1 to 2 |
-| Standard | Pick from 2 drawings, 64px frames, one try per animation unless it fails | about 5 |
+| Quality            | What it does                                                                                                | Free pets a day |
+| ------------------ | ----------------------------------------------------------------------------------------------------------- | --------------- |
+| **High** (default) | Pick from 4 base drawings, 1.5x bigger canvases, 96px frames, every animation drawn twice and the best kept | about 1 to 2    |
+| Standard           | Pick from 2 drawings, 64px frames, one try per animation unless it fails                                    | about 5         |
 
 Both use your photo as a second reference for every animation so colors, eyes and accessories stay true. The free tier resets 00:00 UTC. Your photo is sent to Cloudflare. The token is stored encrypted with your OS keychain.
 
@@ -108,6 +108,7 @@ Both use your photo as a second reference for every animation so colors, eyes an
 ```bash
 pip install -r ai/requirements.txt     # install PyTorch with CUDA first
 ```
+
 Then right click → **AI settings → Draw with my GPU**. Cards under 16GB (and Colab's T4) load the model quantized automatically (4 bit text encoder, 8 bit image model, about 7GB of VRAM). Or run `python ai/pixpaw_ai.py photo.jpg my-pet --species cat` directly.
 
 ### How it works

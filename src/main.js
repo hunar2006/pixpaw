@@ -31,7 +31,8 @@ function setPet(id) {
 function setHidden(hidden) {
   settings.hidden = hidden;
   store.save();
-  if (hidden) petWindow().hide(); else petWindow().showInactive();
+  if (hidden) petWindow().hide();
+  else petWindow().showInactive();
   menu.refreshTray();
 }
 
@@ -46,31 +47,51 @@ async function newPetFromPhoto() {
   const name = path.basename(file, path.extname(file));
   const id = claimId(slug(name));
   const dir = path.join(petsDir(), id);
-  const fail = (error) => { fs.rmSync(dir, { recursive: true, force: true }); dialog.showErrorBox("Couldn't make a pet", error); };
+  const fail = (error) => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    dialog.showErrorBox("Couldn't make a pet", error);
+  };
   if (settings.hidden) setHidden(false);
   say('drawing you...');
   const worker = new Worker(path.join(__dirname, 'gen-worker.js'), { workerData: { file, dir, name } });
   worker.once('message', (m) => {
-    if (m.ok) { setPet(id); say('ta-da!'); }
-    else fail(m.error);
+    if (m.ok) {
+      setPet(id);
+      say('ta-da!');
+    } else fail(m.error);
   });
   worker.once('error', (e) => fail(e.message));
 }
 
 menu.init({
-  newPetFromPhoto, newAiPet: aiJobs.newAiPet, update, setPet, setHidden,
-  importPack: async () => { const id = await importPack(); if (id) setPet(id); },
+  newPetFromPhoto,
+  newAiPet: aiJobs.newAiPet,
+  update,
+  setPet,
+  setHidden,
+  importPack: async () => {
+    const id = await importPack();
+    if (id) setPet(id);
+  },
   exportPack: () => exportPack(settings.pet),
 });
 aiJobs.init({ update, setPet, setHidden });
 
 // ---------- pet window ----------
 
-ipcMain.handle('init', () => ({ pet: loadPet(settings.pet), settings: publicSettings(), workArea: screen.getPrimaryDisplay().workArea }));
+ipcMain.handle('init', () => ({
+  pet: loadPet(settings.pet),
+  settings: publicSettings(),
+  workArea: screen.getPrimaryDisplay().workArea,
+}));
 ipcMain.handle('idle', () => powerMonitor.getSystemIdleTime());
 ipcMain.handle('work-area', (_e, x, y) => screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea);
 ipcMain.on('move', (_e, x, y) => petWindow().setPosition(Math.round(x), Math.round(y)));
-ipcMain.on('resize', (_e, w, h) => { const win = petWindow(); const [x, y] = win.getPosition(); win.setBounds({ x, y, width: Math.round(w), height: Math.round(h) }); });
+ipcMain.on('resize', (_e, w, h) => {
+  const win = petWindow();
+  const [x, y] = win.getPosition();
+  win.setBounds({ x, y, width: Math.round(w), height: Math.round(h) });
+});
 ipcMain.on('ignore', (_e, v) => petWindow().setIgnoreMouseEvents(!!v, { forward: true }));
 ipcMain.on('menu', () => menu.popup(petWindow()));
 
@@ -80,9 +101,13 @@ app.whenReady().then(() => {
   createPetWindow();
   menu.refreshTray();
   // floor and walls come from the display the pet is on; a removed display moves it to one that's left
-  const sendWorkArea = () => petWindow().webContents.send('work-area', screen.getDisplayMatching(petWindow().getBounds()).workArea);
+  const sendWorkArea = () =>
+    petWindow().webContents.send('work-area', screen.getDisplayMatching(petWindow().getBounds()).workArea);
   for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, sendWorkArea);
 });
 
 app.on('second-instance', () => setHidden(false));
-app.on('window-all-closed', () => { const win = petWindow(); if (!win || win.isDestroyed()) app.quit(); });
+app.on('window-all-closed', () => {
+  const win = petWindow();
+  if (!win || win.isDestroyed()) app.quit();
+});

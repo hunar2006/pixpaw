@@ -23,18 +23,25 @@ const ART = [
   '..wwg.ww.ww..gww....',
 ];
 const COLORS = {
-  g: [240, 150, 60], d: [200, 105, 40], l: [255, 230, 190], p: [255, 160, 170],
-  k: [35, 25, 35], w: [255, 255, 255],
+  g: [240, 150, 60],
+  d: [200, 105, 40],
+  l: [255, 230, 190],
+  p: [255, 160, 170],
+  k: [35, 25, 35],
+  w: [255, 255, 255],
 };
 
-const w = Math.max(...ART.map((r) => r.length)), h = ART.length;
+const w = Math.max(...ART.map((r) => r.length)),
+  h = ART.length;
 const inner = blank(w, h);
-ART.forEach((row, y) => [...row].forEach((ch, x) => {
-  const c = COLORS[ch];
-  if (!c) return;
-  const i = (y * w + x) * 4;
-  inner.d.set([...c, 255], i);
-}));
+ART.forEach((row, y) =>
+  [...row].forEach((ch, x) => {
+    const c = COLORS[ch];
+    if (!c) return;
+    const i = (y * w + x) * 4;
+    inner.d.set([...c, 255], i);
+  }),
+);
 
 // same 1px outline as generated pets, then 2x so it's the same on screen size
 const big = nearest(outline(inner), (w + 2) * 2, (h + 2) * 2);

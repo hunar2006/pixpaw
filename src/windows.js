@@ -7,10 +7,19 @@ let win, setupWin, newPetWin;
 
 function createPetWindow() {
   win = new BrowserWindow({
-    width: 200, height: 230,
-    transparent: true, frame: false, resizable: false, maximizable: false, fullscreenable: false,
-    alwaysOnTop: true, skipTaskbar: true, hasShadow: false, focusable: false,
-    backgroundColor: '#00000000', show: false,
+    width: 200,
+    height: 230,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: false,
+    backgroundColor: '#00000000',
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       backgroundThrottling: false,
@@ -21,7 +30,9 @@ function createPetWindow() {
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, 'index.html'));
-  win.once('ready-to-show', () => { if (!settings.hidden) win.showInactive(); });
+  win.once('ready-to-show', () => {
+    if (!settings.hidden) win.showInactive();
+  });
   return win;
 }
 
@@ -33,8 +44,14 @@ const say = (msg) => win.webContents.send('say', msg);
 function openSetup() {
   if (setupWin && !setupWin.isDestroyed()) return setupWin.focus();
   setupWin = new BrowserWindow({
-    width: 500, height: 500, resizable: false, minimizable: false, maximizable: false,
-    title: 'Set up AI pets', autoHideMenuBar: true, backgroundColor: '#fbf7ee',
+    width: 500,
+    height: 500,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    title: 'Set up AI pets',
+    autoHideMenuBar: true,
+    backgroundColor: '#fbf7ee',
     webPreferences: { preload: path.join(__dirname, 'setup-preload.js') },
   });
   setupWin.webContents.setWindowOpenHandler(({ url }) => {
@@ -48,8 +65,14 @@ function openSetup() {
 function openNewPet() {
   if (newPetWin && !newPetWin.isDestroyed()) return newPetWin.focus();
   newPetWin = new BrowserWindow({
-    width: 480, height: 640, resizable: false, minimizable: false, maximizable: false,
-    title: 'New AI pet', autoHideMenuBar: true, backgroundColor: '#fbf7ee',
+    width: 480,
+    height: 640,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    title: 'New AI pet',
+    autoHideMenuBar: true,
+    backgroundColor: '#fbf7ee',
     webPreferences: { preload: path.join(__dirname, 'newpet-preload.js') },
   });
   newPetWin.loadFile(path.join(__dirname, 'newpet.html'));

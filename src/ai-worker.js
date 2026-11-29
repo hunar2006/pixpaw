@@ -3,10 +3,15 @@ const { generateAi } = require('./ai');
 const { encodePng } = require('./image');
 
 // ask the main process (and the user) which base drawing to keep; -1 means draw new ones
-const pickBase = (images, round) => new Promise((resolve) => {
-  parentPort.postMessage({ type: 'pick', round, images: images.map((img) => 'data:image/png;base64,' + encodePng(img).toString('base64')) });
-  parentPort.once('message', (m) => resolve(m.index));
-});
+const pickBase = (images, round) =>
+  new Promise((resolve) => {
+    parentPort.postMessage({
+      type: 'pick',
+      round,
+      images: images.map((img) => 'data:image/png;base64,' + encodePng(img).toString('base64')),
+    });
+    parentPort.once('message', (m) => resolve(m.index));
+  });
 
 generateAi({
   ...workerData,

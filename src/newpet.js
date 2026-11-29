@@ -50,13 +50,21 @@ newpet.on('pick', ({ images, round }) => {
     const img = document.createElement('img');
     img.src = src;
     b.appendChild(img);
-    b.onclick = () => { show('s-work'); $('work-label').textContent = 'great pick! drawing the animations…'; newpet.picked(i); };
+    b.onclick = () => {
+      show('s-work');
+      $('work-label').textContent = 'great pick! drawing the animations…';
+      newpet.picked(i);
+    };
     box.appendChild(b);
   });
   $('reroll').style.display = round >= 1 ? 'none' : '';
   show('s-pick');
 });
-$('reroll').onclick = () => { show('s-work'); $('work-label').textContent = 'drawing new ideas…'; newpet.picked(-1); };
+$('reroll').onclick = () => {
+  show('s-work');
+  $('work-label').textContent = 'drawing new ideas…';
+  newpet.picked(-1);
+};
 
 newpet.on('done', () => show('s-done'));
 newpet.on('error', (msg) => {

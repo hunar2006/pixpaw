@@ -1,21 +1,47 @@
 <!doctype html>
 <html>
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
-<style>
-  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
-  #bubble {
-    position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
-    background: #fff; color: #1e161e; border: 2px solid #1e161e; border-radius: 8px;
-    padding: 2px 8px; font: bold 12px "Segoe UI", system-ui, sans-serif; white-space: nowrap; display: none;
-  }
-  canvas { position: absolute; bottom: 0; image-rendering: pixelated; }
-</style>
-</head>
-<body>
-  <div id="bubble"></div>
-  <canvas id="c"></canvas>
-  <script src="pet.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        user-select: none;
+      }
+      #bubble {
+        position: absolute;
+        top: 4px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #fff;
+        color: #1e161e;
+        border: 2px solid #1e161e;
+        border-radius: 8px;
+        padding: 2px 8px;
+        font:
+          bold 12px 'Segoe UI',
+          system-ui,
+          sans-serif;
+        white-space: nowrap;
+        display: none;
+      }
+      canvas {
+        position: absolute;
+        bottom: 0;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bubble"></div>
+    <canvas id="c"></canvas>
+    <script src="pet.js"></script>
+  </body>
 </html>

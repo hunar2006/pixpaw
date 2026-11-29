@@ -27,7 +27,8 @@ for (const opaque of [false, true]) {
     for (const [name, a] of Object.entries(manifest.animations)) {
       for (let f = 0; f < a.frames; f++) {
         let n = 0;
-        for (let y = a.row * CELL; y < (a.row + 1) * CELL; y++) for (let x = f * CELL; x < (f + 1) * CELL; x++) if (sheet.d[(y * sheet.w + x) * 4 + 3]) n++;
+        for (let y = a.row * CELL; y < (a.row + 1) * CELL; y++)
+          for (let x = f * CELL; x < (f + 1) * CELL; x++) if (sheet.d[(y * sheet.w + x) * 4 + 3]) n++;
         assert.ok(n > 100, `${name} frame ${f} is empty`);
       }
     }

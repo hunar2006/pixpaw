@@ -12,16 +12,36 @@ const c = document.getElementById('c');
 const ctx = c.getContext('2d', { willReadFrequently: true });
 const bubble = document.getElementById('bubble');
 
-let pet, sheet, settings, area, W = 200, H = 230;
-let x = 0, y = 0, vy = 0, dir = 1;
-let state = 'idle', timer = 2, anim = 'idle', animT = 0, fixedFrame = null;
-let drag = null, ignoring = true, bubbleT = 0, idleSecs = 0, idleCheck = 0, zT = 0, zN = 0;
+let pet,
+  sheet,
+  settings,
+  area,
+  W = 200,
+  H = 230;
+let x = 0,
+  y = 0,
+  vy = 0,
+  dir = 1;
+let state = 'idle',
+  timer = 2,
+  anim = 'idle',
+  animT = 0,
+  fixedFrame = null;
+let drag = null,
+  ignoring = true,
+  bubbleT = 0,
+  idleSecs = 0,
+  idleCheck = 0,
+  zT = 0,
+  zN = 0;
 let lastPos = '';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const floorY = () => area.y + area.height - H;
-const clampX = () => { x = Math.min(Math.max(x, area.x), area.x + area.width - W); };
+const clampX = () => {
+  x = Math.min(Math.max(x, area.x), area.x + area.width - W);
+};
 
 // ---------- setup ----------
 
@@ -41,7 +61,10 @@ async function start() {
   });
   api.on('pet', (p) => setPet(p));
   api.on('say', (t) => (typeof t === 'string' ? say(t, 2.5) : say(t.text, t.secs)));
-  api.on('work-area', (a) => { area = a; clampX(); });
+  api.on('work-area', (a) => {
+    area = a;
+    clampX();
+  });
 
   setupBattery();
   let last = performance.now();
@@ -56,39 +79,65 @@ async function start() {
 function setPet(p) {
   return new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => { pet = p.manifest; sheet = img; layout(); resolve(); };
+    img.onload = () => {
+      pet = p.manifest;
+      sheet = img;
+      layout();
+      resolve();
+    };
     img.src = p.sheet;
   });
 }
 
 function layout() {
   // sizes are tuned for 64px pets; bigger frames (high quality, 96px) get the nearest whole number scale
-  const cell = pet.cell, size = cell * Math.max(1, Math.round((64 * settings.size) / cell));
-  c.width = cell; c.height = cell;
+  const cell = pet.cell,
+    size = cell * Math.max(1, Math.round((64 * settings.size) / cell));
+  c.width = cell;
+  c.height = cell;
   c.style.width = c.style.height = size + 'px';
   W = Math.max(size, 140);
   H = size + BUBBLE_H;
   c.style.left = (W - size) / 2 + 'px';
   api.resize(W, H);
-  if (area) { clampX(); if (['idle', 'walk', 'sit', 'sleep', 'play', 'react'].includes(state)) y = floorY(); }
+  if (area) {
+    clampX();
+    if (['idle', 'walk', 'sit', 'sleep', 'play', 'react'].includes(state)) y = floorY();
+  }
 }
 
 // ---------- behavior ----------
 
-function play(name) { if (anim !== name) { anim = name; animT = 0; } }
-function setState(s, t = 0) { state = s; timer = t; fixedFrame = null; }
+function play(name) {
+  if (anim !== name) {
+    anim = name;
+    animT = 0;
+  }
+}
+function setState(s, t = 0) {
+  state = s;
+  timer = t;
+  fixedFrame = null;
+}
 
 function pickNext() {
   const r = Math.random();
-  if (settings.roam && r < 0.55) { dir = Math.random() < 0.5 ? -1 : 1; setState('walk', rand(3, 9)); }
-  else if (r < 0.75) setState('sit', rand(4, 10));
+  if (settings.roam && r < 0.55) {
+    dir = Math.random() < 0.5 ? -1 : 1;
+    setState('walk', rand(3, 9));
+  } else if (r < 0.75) setState('sit', rand(4, 10));
   else if (r < 0.85) setState('play', rand(1.5, 3));
   else setState('idle', rand(3, 6));
   if (Math.random() < 0.08) say(pick(SAY.random));
 }
 
 function react() {
-  if (state === 'sleep') { say('!?'); sound('pick'); setState('idle', 2); return; }
+  if (state === 'sleep') {
+    say('!?');
+    sound('pick');
+    setState('idle', 2);
+    return;
+  }
   const r = pick(['wave', 'smile', 'cry']);
   const a = pet.animations[r];
   play(r);
@@ -101,15 +150,35 @@ function tick(dt) {
   if (!pet) return;
 
   idleCheck += dt;
-  if (idleCheck > 1) { idleCheck = 0; api.idle().then((v) => { idleSecs = v; }); }
+  if (idleCheck > 1) {
+    idleCheck = 0;
+    api.idle().then((v) => {
+      idleSecs = v;
+    });
+  }
   if (['idle', 'walk', 'sit', 'play'].includes(state) && idleSecs > NAP_AFTER) setState('sleep');
-  else if (state === 'sleep' && idleSecs < 2) { setState('idle', 2); say('*yawn*'); }
+  else if (state === 'sleep' && idleSecs < 2) {
+    setState('idle', 2);
+    say('*yawn*');
+  }
 
   timer -= dt;
   switch (state) {
-    case 'idle': play('idle'); y = floorY(); if (timer <= 0) pickNext(); break;
-    case 'sit': play('sit'); y = floorY(); if (timer <= 0) pickNext(); break;
-    case 'play': play('play'); y = floorY(); if (timer <= 0) setState('idle', rand(2, 4)); break;
+    case 'idle':
+      play('idle');
+      y = floorY();
+      if (timer <= 0) pickNext();
+      break;
+    case 'sit':
+      play('sit');
+      y = floorY();
+      if (timer <= 0) pickNext();
+      break;
+    case 'play':
+      play('play');
+      y = floorY();
+      if (timer <= 0) setState('idle', rand(2, 4));
+      break;
     case 'walk':
       play('walk');
       x += 60 * dir * dt;
@@ -120,25 +189,50 @@ function tick(dt) {
       if (timer <= 0) setState('idle', rand(2, 5));
       break;
     case 'sleep':
-      play('sleep'); y = floorY();
+      play('sleep');
+      y = floorY();
       zT += dt;
-      if (zT > 1.5) { zT = 0; zN = (zN % 3) + 1; say('z'.repeat(zN), 1.3); }
+      if (zT > 1.5) {
+        zT = 0;
+        zN = (zN % 3) + 1;
+        say('z'.repeat(zN), 1.3);
+      }
       break;
-    case 'react': y = floorY(); if (timer <= 0) setState('idle', rand(1, 3)); break;
-    case 'drag': play('dragged'); break;
+    case 'react':
+      y = floorY();
+      if (timer <= 0) setState('idle', rand(1, 3));
+      break;
+    case 'drag':
+      play('dragged');
+      break;
     case 'fall':
-      play('fall'); fixedFrame = 0;
-      vy += 1800 * dt; y += vy * dt;
-      if (y >= floorY()) { y = floorY(); vy = 0; setState('land', 0.25); fixedFrame = 1; sound('land'); }
+      play('fall');
+      fixedFrame = 0;
+      vy += 1800 * dt;
+      y += vy * dt;
+      if (y >= floorY()) {
+        y = floorY();
+        vy = 0;
+        setState('land', 0.25);
+        fixedFrame = 1;
+        sound('land');
+      }
       break;
-    case 'land': play('fall'); fixedFrame = 1; if (timer <= 0) setState('idle', rand(1, 3)); break;
+    case 'land':
+      play('fall');
+      fixedFrame = 1;
+      if (timer <= 0) setState('idle', rand(1, 3));
+      break;
   }
 
   if (bubbleT > 0 && (bubbleT -= dt) <= 0) bubble.style.display = 'none';
   draw(dt);
 
   const pos = `${Math.round(x)},${Math.round(y)}`;
-  if (pos !== lastPos) { lastPos = pos; api.move(x, y); }
+  if (pos !== lastPos) {
+    lastPos = pos;
+    api.move(x, y);
+  }
 }
 
 function draw(dt) {
@@ -150,7 +244,10 @@ function draw(dt) {
   const flip = (pet.facing === 'left' ? -dir : dir) < 0;
   ctx.clearRect(0, 0, cell, cell);
   ctx.save();
-  if (flip) { ctx.translate(cell, 0); ctx.scale(-1, 1); }
+  if (flip) {
+    ctx.translate(cell, 0);
+    ctx.scale(-1, 1);
+  }
   ctx.drawImage(sheet, f * cell, a.row * cell, cell, cell, 0, 0, cell, cell);
   ctx.restore();
 }
@@ -171,10 +268,19 @@ function onPet(cx, cy) {
   return ctx.getImageData(px, py, 1, 1).data[3] > 0;
 }
 
-function setIgnore(v) { if (v !== ignoring) { ignoring = v; api.ignore(v); } }
+function setIgnore(v) {
+  if (v !== ignoring) {
+    ignoring = v;
+    api.ignore(v);
+  }
+}
 
-window.addEventListener('mousemove', (e) => { if (!drag) setIgnore(!onPet(e.clientX, e.clientY)); });
-document.addEventListener('mouseleave', () => { if (!drag) setIgnore(true); });
+window.addEventListener('mousemove', (e) => {
+  if (!drag) setIgnore(!onPet(e.clientX, e.clientY));
+});
+document.addEventListener('mouseleave', () => {
+  if (!drag) setIgnore(true);
+});
 
 c.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
@@ -189,7 +295,10 @@ c.addEventListener('pointermove', (e) => {
     setState('drag');
     sound('pick');
   }
-  if (drag.moved) { x = e.screenX - drag.ox; y = e.screenY - drag.oy; }
+  if (drag.moved) {
+    x = e.screenX - drag.ox;
+    y = e.screenY - drag.oy;
+  }
 });
 
 c.addEventListener('pointerup', async () => {
@@ -203,7 +312,10 @@ c.addEventListener('pointerup', async () => {
   setState('fall');
 });
 
-c.addEventListener('contextmenu', (e) => { e.preventDefault(); api.menu(); });
+c.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  api.menu();
+});
 
 // ---------- sounds: tiny synth chirps, no audio files ----------
 
@@ -212,9 +324,12 @@ function sound(kind) {
   if (!settings.sound) return;
   try {
     actx = actx || new AudioContext();
-    const notes = { wave: [660, 880], smile: [784, 988, 1175], cry: [520, 390], pick: [900], land: [180], warn: [440, 330, 440] }[kind] || [800];
+    const notes = { wave: [660, 880], smile: [784, 988, 1175], cry: [520, 390], pick: [900], land: [180], warn: [440, 330, 440] }[
+      kind
+    ] || [800];
     notes.forEach((freq, i) => {
-      const o = actx.createOscillator(), g = actx.createGain();
+      const o = actx.createOscillator(),
+        g = actx.createGain();
       const t = actx.currentTime + i * 0.08;
       o.type = 'square';
       o.frequency.value = freq;
@@ -224,7 +339,9 @@ function sound(kind) {
       o.start(t);
       o.stop(t + 0.13);
     });
-  } catch { /* no audio device */ }
+  } catch {
+    /* no audio device */
+  }
 }
 
 // ---------- low battery warning ----------
@@ -240,14 +357,19 @@ async function setupBattery() {
           warned = true;
           say(`battery ${Math.round(b.level * 100)}%!`, 4);
           sound('warn');
-          if (!['drag', 'fall'].includes(state)) { play('cry'); setState('react', 3); }
+          if (!['drag', 'fall'].includes(state)) {
+            play('cry');
+            setState('react', 3);
+          }
         }
       } else if (b.charging || b.level > 0.25) warned = false;
     };
     b.addEventListener('levelchange', check);
     b.addEventListener('chargingchange', check);
     check();
-  } catch { /* no battery */ }
+  } catch {
+    /* no battery */
+  }
 }
 
 start();

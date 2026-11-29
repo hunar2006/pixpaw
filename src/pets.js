@@ -13,8 +13,11 @@ function listPets() {
     if (!fs.existsSync(root)) continue;
     for (const id of fs.readdirSync(root)) {
       const dir = path.join(root, id);
-      try { pets[id] = { dir, name: readPack(dir).name || id }; }
-      catch { /* not a pet, or one the pet window couldn't draw */ }
+      try {
+        pets[id] = { dir, name: readPack(dir).name || id };
+      } catch {
+        /* not a pet, or one the pet window couldn't draw */
+      }
     }
   }
   return pets;
@@ -24,7 +27,10 @@ function loadPet(id) {
   const pets = listPets();
   const pid = pets[id] ? id : pets.kitten ? 'kitten' : Object.keys(pets)[0];
   if (!pid) {
-    dialog.showErrorBox('No pets found', `Pixpaw couldn't find any pets in:\n${BUNDLED}\n${petsDir()}\n\nRun "npm run build-kitten" to rebuild the starter kitten.`);
+    dialog.showErrorBox(
+      'No pets found',
+      `Pixpaw couldn't find any pets in:\n${BUNDLED}\n${petsDir()}\n\nRun "npm run build-kitten" to rebuild the starter kitten.`,
+    );
     app.quit();
     return null;
   }
@@ -36,10 +42,15 @@ function loadPet(id) {
   };
 }
 
-const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pet';
+const slug = (s) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'pet';
 function freeId(base) {
   const taken = listPets();
-  let id = base, n = 2;
+  let id = base,
+    n = 2;
   // a folder with no finished pet yet may belong to a job that's still drawing
   while (taken[id] || fs.existsSync(path.join(petsDir(), id))) id = `${base}-${n++}`;
   return id;
@@ -58,14 +69,19 @@ async function importPack() {
   if (r.canceled || !r.filePaths[0]) return null;
   const src = r.filePaths[0];
   let m;
-  try { m = readPack(src); }
-  catch (e) {
-    dialog.showErrorBox('Not a pet pack', `${e.message}\n\nA pet pack is a folder with a manifest.json and a sheet.png. The README describes the format.`);
+  try {
+    m = readPack(src);
+  } catch (e) {
+    dialog.showErrorBox(
+      'Not a pet pack',
+      `${e.message}\n\nA pet pack is a folder with a manifest.json and a sheet.png. The README describes the format.`,
+    );
     return null;
   }
   const id = freeId(slug(m.name || path.basename(src)));
-  try { fs.cpSync(src, path.join(petsDir(), id), { recursive: true }); }
-  catch (e) {
+  try {
+    fs.cpSync(src, path.join(petsDir(), id), { recursive: true });
+  } catch (e) {
     fs.rmSync(path.join(petsDir(), id), { recursive: true, force: true });
     dialog.showErrorBox("Couldn't import the pet pack", e.message);
     return null;

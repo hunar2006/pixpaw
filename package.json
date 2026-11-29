@@ -30,9 +30,24 @@
     "appId": "dev.hunar.pixpaw",
     "productName": "Pixpaw",
     "asar": false,
-    "files": ["src/**", "assets/**", "ai/**", "package.json"],
-    "win": { "target": ["nsis", "portable"] },
-    "mac": { "target": "dmg", "category": "public.app-category.entertainment" },
-    "linux": { "target": "AppImage" }
+    "files": [
+      "src/**",
+      "assets/**",
+      "ai/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.entertainment"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
   }
 }
