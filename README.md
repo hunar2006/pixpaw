@@ -93,7 +93,10 @@ How it works (`ai/pixpaw_ai.py`):
 4. Clean up in code: key out the background, slice the grid, give the whole row one scale (matched to the base by silhouette area), shrink to 64px, lock colors to the base palette, fix facing, and anchor each frame
 5. Reject and redraw rows with missing frames, drifting colors, or jumpy loops (3 tries each)
 
-Two ways to run it, both free:
+**No GPU? Use Google Colab's free one:** [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hunar2006/pixpaw/blob/main/colab/pixpaw_colab.ipynb)
+Upload a photo, wait about 10 minutes, download the pet pack zip, unzip it, and use **Import pet pack…** in the app. On cards under 16GB (including Colab's T4) the generator automatically loads the model quantized (4 bit text encoder, 8 bit image model, about 7GB of VRAM).
+
+Three ways to run it, all free:
 
 | | Local GPU | Cloudflare Workers AI |
 |---|---|---|

@@ -9,3 +9,4 @@ requests>=2.31
 diffusers>=0.43
 transformers>=4.51
 accelerate>=1.0
+bitsandbytes>=0.45    # low memory mode (cards under 16GB, Colab T4)

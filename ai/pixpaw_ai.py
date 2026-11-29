@@ -82,25 +82,53 @@ def log(*a):
 
 # ---------------------------------------------------------------- backends
 
-class LocalBackend:
-    """FLUX.2 klein 4B through diffusers (>= 0.43) on your own NVIDIA GPU."""
+REPO = "black-forest-labs/FLUX.2-klein-4B"
 
-    def __init__(self):
+
+class LocalBackend:
+    """FLUX.2 klein 4B through diffusers (>= 0.43) on an NVIDIA GPU (yours, or Colab's).
+
+    The weights are about 16GB (7.8GB image model + 8.1GB text encoder). Cards with 16GB+ load them as is.
+    Smaller cards, and Colab's free T4, use low memory mode: text encoder in 4 bit and image model in
+    8 bit (bitsandbytes), about 7GB of VRAM in total.
+    """
+
+    def __init__(self, low_memory=None, dtype="auto"):
         import torch
         from diffusers import Flux2KleinPipeline
         self.torch = torch
-        log("loading FLUX.2 klein 4B (first run downloads it)...")
-        self.pipe = Flux2KleinPipeline.from_pretrained("black-forest-labs/FLUX.2-klein-4B", torch_dtype=torch.bfloat16)
-        vram = torch.cuda.get_device_properties(0).total_memory / 2**30 if torch.cuda.is_available() else 0
-        if vram >= 16:
-            self.pipe.to("cuda")
+        if not torch.cuda.is_available():
+            sys.exit("No NVIDIA GPU found. Use --backend cloudflare, or run this in Google Colab with a GPU runtime.")
+        props = torch.cuda.get_device_properties(0)
+        vram = props.total_memory / 2**30
+        if dtype == "auto":  # older cards (T4, 20 series) have no native bfloat16
+            dtype = "bf16" if (props.major, props.minor) >= (8, 0) else "fp16"
+        self.dtype = torch.bfloat16 if dtype == "bf16" else torch.float16
+        if low_memory is None:
+            low_memory = vram < 16
+        log(f"GPU: {props.name}, {vram:.0f}GB, {dtype}, {'low memory (quantized)' if low_memory else 'full precision'}")
+        log("loading FLUX.2 klein 4B (first run downloads about 16GB)...")
+        if low_memory:
+            from transformers import Qwen3ForCausalLM, BitsAndBytesConfig as TextQuant
+            from diffusers import Flux2Transformer2DModel, BitsAndBytesConfig as ImageQuant
+            text_encoder = Qwen3ForCausalLM.from_pretrained(
+                REPO, subfolder="text_encoder", torch_dtype=self.dtype,
+                quantization_config=TextQuant(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=self.dtype))
+            transformer = Flux2Transformer2DModel.from_pretrained(
+                REPO, subfolder="transformer", torch_dtype=self.dtype,
+                quantization_config=ImageQuant(load_in_8bit=True))
+            self.pipe = Flux2KleinPipeline.from_pretrained(REPO, text_encoder=text_encoder, transformer=transformer, torch_dtype=self.dtype)
         else:
-            self.pipe.enable_model_cpu_offload()
+            self.pipe = Flux2KleinPipeline.from_pretrained(REPO, torch_dtype=self.dtype)
+        self.pipe.to("cuda")
 
     def __call__(self, prompt, refs, w, h, seed, meta=None):
-        gen = self.torch.Generator("cuda" if self.torch.cuda.is_available() else "cpu").manual_seed(seed)
-        return self.pipe(prompt=prompt, image=refs, width=w, height=h, num_inference_steps=4,
-                         guidance_scale=1.0, generator=gen).images[0]
+        gen = self.torch.Generator("cuda").manual_seed(seed)
+        img = self.pipe(prompt=prompt, image=refs, width=w, height=h, num_inference_steps=4,
+                        guidance_scale=1.0, generator=gen).images[0]
+        if img.convert("L").getextrema() == (0, 0):
+            raise RuntimeError("The model returned a blank image (fp16 overflow). Rerun with --dtype bf16.")
+        return img
 
 
 class CloudflareBackend:
@@ -302,10 +330,24 @@ def prep_photo(path):
     im = ImageOps.exif_transpose(Image.open(path)).convert("RGBA")
     try:
         from rembg import new_session, remove
-        log("cutting out the pet...")
-        im = remove(im, session=new_session("birefnet-general"))
-    except Exception:
+    except ImportError:
+        remove = None
         log("rembg not available, sending the photo as is")
+    if remove:
+        small = im.copy()
+        small.thumbnail((1024, 1024))
+        # u2net: small and light. BiRefNet is sharper but needs about 6GB of RAM (set PIXPAW_CUTOUT=birefnet-general)
+        for model in (os.environ.get("PIXPAW_CUTOUT", "u2net"), "u2net"):
+            try:
+                log(f"cutting out the pet ({model})...")
+                session = new_session(model)
+                im = remove(small, session=session)
+                del session
+                break
+            except Exception as e:
+                log(f"  {model} failed: {e}")
+        import gc
+        gc.collect()
     b = im.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
     if b:
         im = im.crop(b)
@@ -418,13 +460,21 @@ def main():
     ap.add_argument("--base", help="use this base sprite image instead of drawing one")
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--retries", type=int, default=3)
+    ap.add_argument("--low-memory", action=argparse.BooleanOptionalAction, default=None,
+                    help="local: quantize to fit about 7GB of VRAM (default: on when the GPU has under 16GB)")
+    ap.add_argument("--dtype", choices=["auto", "bf16", "fp16"], default="auto")
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
     name = args.name or os.path.splitext(os.path.basename(args.photo))[0]
     species = args.species.strip().lower()
     seed = args.seed if args.seed is not None else random.randint(0, 2**31 - 1)
-    gen = {"local": LocalBackend, "cloudflare": CloudflareBackend, "mock": MockBackend}[args.backend]()
+    # cut the photo out before the model loads, so both never sit in memory at once
+    photo = None if args.base else prep_photo(args.photo)
+    if args.backend == "local":
+        gen = LocalBackend(low_memory=args.low_memory, dtype=args.dtype)
+    else:
+        gen = {"cloudflare": CloudflareBackend, "mock": MockBackend}[args.backend]()
     total = (0 if args.base else args.candidates) + len(ROWS)
     done = 0
 
@@ -432,7 +482,6 @@ def main():
     if args.base:
         base_img = Image.open(args.base)
     else:
-        photo = prep_photo(args.photo)
         cands = []
         for c in range(args.candidates):
             log(f"PROGRESS {done}/{total} base sprite")
