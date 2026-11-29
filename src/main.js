@@ -48,6 +48,11 @@ function listPets() {
 function loadPet(id) {
   const pets = listPets();
   const pid = pets[id] ? id : pets.kitten ? 'kitten' : Object.keys(pets)[0];
+  if (!pid) {
+    dialog.showErrorBox('No pets found', `Pixpaw couldn't find any pets in:\n${BUNDLED}\n${petsDir()}\n\nRun "npm run build-kitten" to rebuild the starter kitten.`);
+    app.quit();
+    return null;
+  }
   const { dir } = pets[pid];
   return {
     id: pid,
