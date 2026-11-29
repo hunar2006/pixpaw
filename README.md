@@ -53,21 +53,29 @@ Both use your photo as a second reference for every animation so colors, eyes an
 
 Set the runtime to T4 GPU, press play, and upload a photo. A pet pack zip downloads in about 10 minutes. Unzip it and use **Import pet pack…**
 
-### AI pet on your own NVIDIA GPU
+### AI pet on your own NVIDIA GPU (free, unlimited, offline)
 
-```bash
-pip install -r ai/requirements.txt     # install PyTorch with CUDA first
+One time setup on Windows, from the pixpaw folder (installs Python packages into `.venv` and downloads the model, about 20GB in total):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ai\setup-gpu.ps1
 ```
 
-Then right click, **AI settings → Draw with my GPU**. Cards under 16GB (and Colab's T4) load the model quantized automatically (4 bit text encoder, 8 bit image model, about 7GB of VRAM).
+Then right click, **AI settings → Draw with my NVIDIA GPU**, and use **New AI pet from photo…** as usual. Needs Python 3.10 to 3.13 and a recent NVIDIA driver. On Mac or Linux, install PyTorch with CUDA and then `pip install -r ai/requirements.txt` into a `.venv` in the pixpaw folder.
 
-You can also run the pipeline directly, with the same quality levels as the app:
+| Card                                                | How it runs                                                                                                      |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 20GB+                                               | Full quality, all on the GPU                                                                                     |
+| 12 to 20GB (RTX 4070 Ti Super, 4080, 5070 Ti, 5080) | Full quality, each half of the model moves onto the GPU only while it runs (needs about 16GB of free system RAM) |
+| Under 12GB, Colab T4                                | 4 bit text encoder, 8 bit image model, about 7GB of VRAM                                                         |
+
+You can also run the pipeline directly:
 
 ```bash
-python ai/pixpaw_ai.py photo.jpg my-pet --species cat --quality high --details "black cat, yellow green eyes"
+.venv\Scripts\python ai\pixpaw_ai.py photo.jpg my-pet --species cat --details "black cat, yellow green eyes"
 ```
 
-`--backend cloudflare` uses Cloudflare instead of your GPU (set `CF_ACCOUNT_ID` and `CF_API_TOKEN`). `--candidates 4` saves base drawings and stops, and `--base base_candidate_2.png` finishes the pet from the one you like. `python ai/pixpaw_ai.py --help` lists the rest.
+`--quality standard` draws 64px frames instead of 96px. `--backend cloudflare` uses Cloudflare instead of your GPU (set `CF_ACCOUNT_ID` and `CF_API_TOKEN`). `--candidates 4` saves base drawings and stops, and `--base base_candidate_2.png` finishes the pet from the one you like. `python ai/pixpaw_ai.py --help` lists the rest.
 
 ### Quick pet (no AI, offline)
 

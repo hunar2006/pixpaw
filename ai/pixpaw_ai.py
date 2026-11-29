@@ -12,10 +12,10 @@ code (key out, slice, scale, palette lock, align) into a Pixpaw sheet.
 
 Cloudflare needs CF_ACCOUNT_ID and CF_API_TOKEN (your own free account,
 Workers AI permission); one standard pet uses about 1,700 of the 10,000 free
-daily neurons, one high quality pet about 5,400. Pick --quality standard (64px frames, the default) or
-high (96px frames, bigger canvases, every row drawn twice and the better one
-kept). The animation rows, quality levels and prompts come from ai/rows.json,
-shared with the app's JS pipeline (src/ai.js).
+daily neurons, one high quality pet about 5,400. Pick --quality high (the
+default: 96px frames, bigger canvases, every row drawn twice and the better
+one kept) or standard (64px frames). The animation rows, quality levels and
+prompts come from ai/rows.json, shared with the app's JS pipeline (src/ai.js).
 
 Prints "PROGRESS done/total label" lines so the app can show progress.
 """
@@ -113,9 +113,13 @@ class LocalBackend:
         if dtype == "auto":  # older cards (T4, 20 series) have no native bfloat16
             dtype = "bf16" if (props.major, props.minor) >= (8, 0) else "fp16"
         self.dtype = torch.bfloat16 if dtype == "bf16" else torch.float16
+        # 20GB+: everything on the GPU. 12 to 20GB (e.g. RTX 5070 Ti, 4080): full quality, each half of the model
+        # moves onto the GPU only while it runs. Under 12GB, or --low-memory: 4/8 bit quantized, about 7GB.
         if low_memory is None:
-            low_memory = vram < 16
-        log(f"GPU: {props.name}, {vram:.0f}GB, {dtype}, {'low memory (quantized)' if low_memory else 'full precision'}")
+            low_memory = vram < 11.5
+        offload = not low_memory and vram < 20
+        mode = "low memory (quantized)" if low_memory else "full quality, offload" if offload else "full quality"
+        log(f"GPU: {props.name}, {vram:.0f}GB, {dtype}, {mode}")
         log("loading FLUX.2 klein 4B (first run downloads about 16GB)...")
         if low_memory:
             from transformers import Qwen3ForCausalLM, BitsAndBytesConfig as TextQuant
@@ -129,7 +133,10 @@ class LocalBackend:
             self.pipe = Flux2KleinPipeline.from_pretrained(REPO, text_encoder=text_encoder, transformer=transformer, torch_dtype=self.dtype)
         else:
             self.pipe = Flux2KleinPipeline.from_pretrained(REPO, torch_dtype=self.dtype)
-        self.pipe.to("cuda")
+        if offload:
+            self.pipe.enable_model_cpu_offload()
+        else:
+            self.pipe.to("cuda")
 
     def __call__(self, prompt, refs, w, h, seed, meta=None):
         gen = self.torch.Generator("cuda").manual_seed(seed)
@@ -470,8 +477,8 @@ def main():
     ap.add_argument("--species", default="pet", help="one word: cat, dog, rabbit, person...")
     ap.add_argument("--name", help="pet name (defaults to the photo's file name)")
     ap.add_argument("--details", default="", help='what the pet looks like, e.g. "black cat, yellow green eyes, purple collar"')
-    ap.add_argument("--quality", choices=sorted(QUALITY), default="standard",
-                    help="standard: 64px frames. high: 96px frames, 1.5x canvases, every row drawn twice and the better one kept")
+    ap.add_argument("--quality", choices=sorted(QUALITY), default="high",
+                    help="high (default): 96px frames, 1.5x canvases, every row drawn twice and the better one kept. standard: 64px frames")
     ap.add_argument("--backend", choices=["local", "cloudflare", "mock"], default="local")
     ap.add_argument("--candidates", type=int, default=None,
                     help="draw this many base sprites, save them and stop so you can pick one with --base "
@@ -480,7 +487,7 @@ def main():
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--retries", type=int, default=None, help="most tries per animation row (default: 3)")
     ap.add_argument("--low-memory", action=argparse.BooleanOptionalAction, default=None,
-                    help="local: quantize to fit about 7GB of VRAM (default: on when the GPU has under 16GB)")
+                    help="local: quantize to fit about 7GB of VRAM (default: on when the GPU has under 12GB)")
     ap.add_argument("--dtype", choices=["auto", "bf16", "fp16"], default="auto")
     args = ap.parse_args()
 

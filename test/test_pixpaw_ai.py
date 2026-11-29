@@ -72,7 +72,7 @@ def test_candidates_saves_base_drawings_and_stops(tmp_path, photo):
     assert sorted(os.listdir(out)) == ["base_candidate_1.png", "base_candidate_2.png", "base_candidate_3.png"]
     out2 = tmp_path / "pet2"
     run(photo, str(out2), "--base", str(out / "base_candidate_2.png"), "--name", "Picked")
-    assert check_pack(out2, 64)["name"] == "Picked"
+    assert check_pack(out2, 96)["name"] == "Picked"  # high is the default quality
 
 
 def test_prompts_carry_details_and_leg_wording():

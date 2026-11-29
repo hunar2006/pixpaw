@@ -4,6 +4,13 @@ let photo = null;
 const show = (id) => document.querySelectorAll('.step').forEach((s) => s.classList.toggle('on', s.id === id));
 
 newpet.estimates().then((e) => {
+  if (e.backend === 'local') {
+    $('q-high').textContent = 'your GPU, unlimited';
+    $('q-standard').textContent = 'your GPU, faster';
+    document.querySelector('.quality + .hint').textContent =
+      'High: bigger and more detailed frames, every animation drawn twice and the best kept.';
+    return;
+  }
   for (const q of ['high', 'standard']) {
     const per = 10000 / e[q].neurons;
     const label = per < 2 ? 'about 1 to 2 pets a day' : `about ${Math.floor(per)} pets a day`;

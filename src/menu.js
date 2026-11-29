@@ -30,7 +30,7 @@ function menuTemplate() {
           click: () => update({ aiBackend: 'cloudflare' }),
         },
         {
-          label: 'Draw with my GPU (needs Python)',
+          label: 'Draw with my NVIDIA GPU (run ai\\setup-gpu.ps1 once)',
           type: 'radio',
           checked: settings.aiBackend === 'local',
           click: () => update({ aiBackend: 'local' }),
