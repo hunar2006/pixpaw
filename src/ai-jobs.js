@@ -77,7 +77,12 @@ function init(a) {
       workerData: { photo: opts.photo, outDir: dir, name: opts.name, species: opts.species, details: opts.details, quality: opts.quality, creds, interactive: true },
     });
     aiJob = worker;
-    const end = () => { aiBusy = false; aiJob = null; pickPending = false; };
+    let ended = false;
+    const end = () => { ended = true; aiBusy = false; aiJob = null; pickPending = false; };
+    const fail = (message) => {
+      end(); fs.rmSync(dir, { recursive: true, force: true }); say('oops'); toNewPet('error', message);
+      if (!newPetWindow()) dialog.showErrorBox('AI pet failed', message);
+    };
     worker.on('message', (m) => {
       if (m.type === 'progress') {
         toNewPet('progress', m);
@@ -90,12 +95,11 @@ function init(a) {
         toNewPet('pick', m); status('pick your favorite!');
       } else if (m.type === 'done') {
         end(); setPet(id); say('ta-da!'); toNewPet('done');
-      } else if (m.type === 'error') {
-        end(); fs.rmSync(dir, { recursive: true, force: true }); say('oops'); toNewPet('error', m.message);
-        if (!newPetWindow()) dialog.showErrorBox('AI pet failed', m.message);
-      }
+      } else if (m.type === 'error') fail(m.message);
     });
-    worker.once('error', (e) => { end(); toNewPet('error', e.message); });
+    // a crash (out of memory, a bug) skips the error message above
+    worker.once('error', (e) => fail(e.message));
+    worker.once('exit', (code) => { if (!ended) fail(`The drawing stopped unexpectedly (exit code ${code}).`); });
   });
   ipcMain.on('np-picked', (_e, index) => answerPick(index));
 }
