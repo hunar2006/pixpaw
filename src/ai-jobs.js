@@ -6,7 +6,7 @@ const { Worker } = require('worker_threads');
 const { spawn } = require('child_process');
 const { estimate } = require('./ai');
 const { settings, cfCreds, setCfToken } = require('./settings');
-const { petsDir, slug, freeId } = require('./pets');
+const { petsDir, slug, claimId } = require('./pets');
 const { say, openSetup, openNewPet, newPetWindow, toNewPet } = require('./windows');
 
 const AI_SCRIPT = path.join(__dirname, '..', 'ai', 'pixpaw_ai.py');
@@ -28,7 +28,7 @@ async function pickPhotoAndSpecies() {
   if (pick.response === SPECIES.length) return null;
   const file = r.filePaths[0];
   const name = path.basename(file, path.extname(file));
-  const id = freeId(slug(name));
+  const id = claimId(slug(name));
   return {
     file, name, id, dir: path.join(petsDir(), id),
     species: pick.response === SPECIES.length - 1 ? 'pet' : SPECIES[pick.response].toLowerCase(),
@@ -68,7 +68,7 @@ function init(a) {
     if (aiBusy) return toNewPet('error', 'Already drawing a pet. Wait for it to finish.');
     const creds = cfCreds();
     if (!creds) return toNewPet('error', 'Set up your Cloudflare key first: right click the pet → AI settings → Set up Cloudflare key.');
-    const id = freeId(slug(opts.name)), dir = path.join(petsDir(), id);
+    const id = claimId(slug(opts.name)), dir = path.join(petsDir(), id);
     aiBusy = true;
     if (settings.hidden) setHidden(false);
     const status = (text) => say({ text, secs: 900 });

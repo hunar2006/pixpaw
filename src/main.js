@@ -1,10 +1,11 @@
 // Electron main process: starts the app and holds the actions the menu and the AI jobs share.
 const { app, ipcMain, screen, powerMonitor, dialog } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { Worker } = require('worker_threads');
 const store = require('./settings');
 const { settings, publicSettings } = store;
-const { petsDir, loadPet, slug, freeId, importPack, exportPack } = require('./pets');
+const { petsDir, loadPet, slug, claimId, importPack, exportPack } = require('./pets');
 const { createPetWindow, petWindow, say } = require('./windows');
 const menu = require('./menu');
 const aiJobs = require('./ai-jobs');
@@ -43,16 +44,17 @@ async function newPetFromPhoto() {
   if (r.canceled || !r.filePaths[0]) return;
   const file = r.filePaths[0];
   const name = path.basename(file, path.extname(file));
-  const id = freeId(slug(name));
+  const id = claimId(slug(name));
   const dir = path.join(petsDir(), id);
+  const fail = (error) => { fs.rmSync(dir, { recursive: true, force: true }); dialog.showErrorBox("Couldn't make a pet", error); };
   if (settings.hidden) setHidden(false);
   say('drawing you...');
   const worker = new Worker(path.join(__dirname, 'gen-worker.js'), { workerData: { file, dir, name } });
   worker.once('message', (m) => {
     if (m.ok) { setPet(id); say('ta-da!'); }
-    else dialog.showErrorBox("Couldn't make a pet", m.error);
+    else fail(m.error);
   });
-  worker.once('error', (e) => dialog.showErrorBox("Couldn't make a pet", e.message));
+  worker.once('error', (e) => fail(e.message));
 }
 
 menu.init({

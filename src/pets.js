@@ -41,7 +41,15 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g
 function freeId(base) {
   const taken = listPets();
   let id = base, n = 2;
-  while (taken[id]) id = `${base}-${n++}`;
+  // a folder with no finished pet yet may belong to a job that's still drawing
+  while (taken[id] || fs.existsSync(path.join(petsDir(), id))) id = `${base}-${n++}`;
+  return id;
+}
+
+// a free id whose folder is created at once, so a job started at the same time can't get it too
+function claimId(base) {
+  const id = freeId(base);
+  fs.mkdirSync(path.join(petsDir(), id), { recursive: true });
   return id;
 }
 
@@ -72,4 +80,4 @@ async function exportPack(petId) {
   shell.showItemInFolder(dest);
 }
 
-module.exports = { petsDir, listPets, loadPet, slug, freeId, importPack, exportPack };
+module.exports = { petsDir, listPets, loadPet, slug, freeId, claimId, importPack, exportPack };
