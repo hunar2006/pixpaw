@@ -5,6 +5,24 @@
   "main": "src/main.js",
   "license": "MIT",
   "author": "Hunar Pasricha",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hunar2006/pixpaw.git"
+  },
+  "homepage": "https://github.com/hunar2006/pixpaw#readme",
+  "keywords": [
+    "desktop-pet",
+    "pixel-art",
+    "electron",
+    "sprite-sheet",
+    "photo-to-sprite",
+    "ai",
+    "cloudflare-workers-ai",
+    "flux"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
@@ -49,5 +67,8 @@
     "linux": {
       "target": "AppImage"
     }
+  },
+  "allowScripts": {
+    "electron-winstaller": true
   }
 }
