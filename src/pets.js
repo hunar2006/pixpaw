@@ -1,0 +1,75 @@
+// Pets on disk: the bundled ones in assets/pets and the user's own in <userData>/pets.
+const { app, dialog, shell } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+const BUNDLED = path.join(__dirname, '..', 'assets', 'pets');
+const petsDir = () => path.join(app.getPath('userData'), 'pets');
+
+function listPets() {
+  const pets = {};
+  for (const root of [BUNDLED, petsDir()]) {
+    if (!fs.existsSync(root)) continue;
+    for (const id of fs.readdirSync(root)) {
+      const dir = path.join(root, id);
+      try {
+        const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+        if (fs.existsSync(path.join(dir, 'sheet.png'))) pets[id] = { dir, name: m.name || id };
+      } catch { /* not a pet */ }
+    }
+  }
+  return pets;
+}
+
+function loadPet(id) {
+  const pets = listPets();
+  const pid = pets[id] ? id : pets.kitten ? 'kitten' : Object.keys(pets)[0];
+  if (!pid) {
+    dialog.showErrorBox('No pets found', `Pixpaw couldn't find any pets in:\n${BUNDLED}\n${petsDir()}\n\nRun "npm run build-kitten" to rebuild the starter kitten.`);
+    app.quit();
+    return null;
+  }
+  const { dir } = pets[pid];
+  return {
+    id: pid,
+    manifest: JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')),
+    sheet: 'data:image/png;base64,' + fs.readFileSync(path.join(dir, 'sheet.png')).toString('base64'),
+  };
+}
+
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pet';
+function freeId(base) {
+  const taken = listPets();
+  let id = base, n = 2;
+  while (taken[id]) id = `${base}-${n++}`;
+  return id;
+}
+
+// asks for a pet pack folder and copies it in; returns the new pet's id, or null
+async function importPack() {
+  const r = await dialog.showOpenDialog({ title: 'Pick a pet pack folder', properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const src = r.filePaths[0];
+  try {
+    const m = JSON.parse(fs.readFileSync(path.join(src, 'manifest.json'), 'utf8'));
+    if (!fs.existsSync(path.join(src, 'sheet.png')) || !m.animations || !m.cell) throw new Error();
+    const id = freeId(slug(m.name || path.basename(src)));
+    fs.cpSync(src, path.join(petsDir(), id), { recursive: true });
+    return id;
+  } catch {
+    dialog.showErrorBox('Not a pet pack', 'The folder needs a manifest.json and a sheet.png.');
+    return null;
+  }
+}
+
+async function exportPack(petId) {
+  const pets = listPets();
+  const pid = pets[petId] ? petId : 'kitten';
+  const r = await dialog.showOpenDialog({ title: 'Export pet pack to...', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return;
+  const dest = path.join(r.filePaths[0], pid);
+  fs.cpSync(pets[pid].dir, dest, { recursive: true });
+  shell.showItemInFolder(dest);
+}
+
+module.exports = { petsDir, listPets, loadPet, slug, freeId, importPack, exportPack };
