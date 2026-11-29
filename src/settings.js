@@ -15,13 +15,22 @@ const userDir = () => app.getPath('userData');
 const settingsFile = () => path.join(userDir(), 'settings.json');
 
 function load() {
-  try { Object.assign(settings, DEFAULTS, JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))); }
-  catch { Object.assign(settings, DEFAULTS); }
+  let saved = {};
+  try { saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); }
+  catch (e) {
+    // unreadable (cut short by a crash, or hand edited): move it aside so the next save doesn't destroy it
+    if (e.code !== 'ENOENT') try { fs.renameSync(settingsFile(), settingsFile() + '.bad'); } catch { /* keep going with defaults */ }
+  }
+  Object.assign(settings, DEFAULTS, saved);
 }
 
+// write a temp file and rename it over settings.json, so a crash or power cut mid save can't leave half a file
 function save() {
   fs.mkdirSync(userDir(), { recursive: true });
-  fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
+  const file = settingsFile(), tmp = file + '.tmp', text = JSON.stringify(settings, null, 2);
+  fs.writeFileSync(tmp, text);
+  try { fs.renameSync(tmp, file); }
+  catch { fs.writeFileSync(file, text); fs.rmSync(tmp, { force: true }); }  // Windows: antivirus can hold the file for a moment
 }
 
 // what the pet window may see: everything but the Cloudflare key
