@@ -1,0 +1,9 @@
+node_modules/
+dist/
+pets/
+assets/
+docs/
+colab/
+package-lock.json
+# one animation row per line reads better than what a formatter makes of it
+ai/rows.json

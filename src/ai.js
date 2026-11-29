@@ -271,7 +271,7 @@ function cloudflare(creds) {
     try {
       res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${creds.token}` }, body: form });
     } catch (e) {
-      throw new Error(`Couldn't reach Cloudflare (${e.message}). Check your internet connection.`);
+      throw new Error(`Couldn't reach Cloudflare (${e.message}). Check your internet connection.`, { cause: e });
     }
     if ((res.headers.get('content-type') || '').startsWith('image/')) return decodeBuffer(Buffer.from(await res.arrayBuffer()));
     const text = await res.text();
