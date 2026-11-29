@@ -7,6 +7,7 @@
   "author": "Hunar Pasricha",
   "scripts": {
     "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
     "make-pet": "node src/cli.js",
     "build-kitten": "node scripts/build-default-pet.js",
     "dist": "electron-builder"

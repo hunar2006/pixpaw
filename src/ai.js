@@ -386,7 +386,7 @@ async function generateAi({
   return manifest;
 }
 
-module.exports = { generateAi, estimate, ROWS, QUALITY };
+module.exports = { generateAi, estimate, keyOut, sliceRow, RowError, ROWS, QUALITY };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
