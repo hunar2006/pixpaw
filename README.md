@@ -2,22 +2,21 @@
 
 Turn one photo of your cat, dog, hamster or yourself into a pixel art pet that lives on your desktop. It walks along the taskbar, naps when you're away, and reacts when you poke it.
 
-Free, open source (MIT), fully offline. Your photo never leaves your computer.
+Free and open source (MIT). Quick pets are made entirely on your computer. AI pets are drawn by a model you choose to run: your own free Cloudflare account, a free Colab GPU, or your own GPU.
 
-![screenshot](docs/screenshot.png)
-
-## Features
-
-- **Photo to pet**: pick a photo and get a pixel art pet with 10 animations in a few seconds
-- Walks, sits, plays, and naps after 5 minutes without mouse or keyboard input
-- Click it to get a wave, a smile or a cry. Drag it around and drop it to watch it fall
+- 10 animations: walks, sits, plays, and naps after 5 minutes without mouse or keyboard input
+- Click it for a wave, a smile or a cry. Drag it around and drop it to watch it fall
 - Speech bubbles, little chirp sounds (can be muted), and a low battery warning
 - Clicks pass through everywhere except the pet itself
 - Small, medium and large sizes. Roam or stay still. Hide it from the tray
-- **Pet packs**: export your pet as a folder, share it, import other people's pets
+- Pet packs: export your pet as a folder, share it, import other people's pets
 - Comes with a starter kitten
 
-## Run it
+![screenshot](docs/screenshot.png)
+
+## Install
+
+You need [Node.js](https://nodejs.org) 22.13 or newer.
 
 ```bash
 git clone https://github.com/hunar2006/pixpaw
@@ -26,17 +25,73 @@ npm install
 npm start
 ```
 
-Right click the pet (or the tray icon) and choose **New AI pet from photo…** (see [AI pets](#ai-pets-the-cute-ones)) or **Quick pet from photo (no AI)…**
+The kitten appears above your taskbar. Right click it (or the tray icon) for everything else.
+
+## Making pets
+
+**AI pets** are the cute ones: FLUX.2 klein 4B (Apache 2.0) redraws your pet as a chibi pixel art character with real poses, like legs walking, a paw waving, or curling up to sleep. **Quick pets** shrink your photo into pixels in a few seconds, with no model at all.
+
+### AI pet with a free Cloudflare key (easiest)
+
+No Python and no GPU needed.
+
+1. Right click the pet, then **AI settings → Set up Cloudflare key…**
+2. Follow the 3 steps in that window (free account, copy the Account ID, create a Workers AI token) and paste them in
+3. Right click, then **New AI pet from photo…**: choose a photo, say what animal it is, optionally describe it ("black cat, yellow green eyes, purple collar with a star tag"), and pick a quality
+4. Pick your favorite of the base drawings, then wait a few minutes
+
+| Quality            | What it does                                                                                                | Free pets a day |
+| ------------------ | ----------------------------------------------------------------------------------------------------------- | --------------- |
+| **High** (default) | Pick from 4 base drawings, 1.5x bigger canvases, 96px frames, every animation drawn twice and the best kept | about 1 to 2    |
+| Standard           | Pick from 2 drawings, 64px frames, one try per animation unless it fails                                    | about 5         |
+
+Both use your photo as a second reference for every animation so colors, eyes and accessories stay true. The free tier resets at 00:00 UTC. Your photo is sent to Cloudflare. The token is stored encrypted with your OS keychain.
+
+### AI pet on a free Colab GPU
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hunar2006/pixpaw/blob/main/colab/pixpaw_colab.ipynb)
+
+Set the runtime to T4 GPU, press play, and upload a photo. A pet pack zip downloads in about 10 minutes. Unzip it and use **Import pet pack…**
+
+### AI pet on your own NVIDIA GPU (free, unlimited, offline)
+
+One time setup on Windows, from the pixpaw folder (installs Python packages into `.venv` and downloads the model, about 20GB in total):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ai\setup-gpu.ps1
+```
+
+Then right click, **AI settings → Draw with my NVIDIA GPU**, and use **New AI pet from photo…** as usual. Needs Python 3.10 to 3.13 and a recent NVIDIA driver. On Mac or Linux, install PyTorch with CUDA and then `pip install -r ai/requirements.txt` into a `.venv` in the pixpaw folder.
+
+| Card                                                | How it runs                                                                                                      |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 20GB+                                               | Full quality, all on the GPU                                                                                     |
+| 12 to 20GB (RTX 4070 Ti Super, 4080, 5070 Ti, 5080) | Full quality, each half of the model moves onto the GPU only while it runs (needs about 16GB of free system RAM) |
+| Under 12GB, Colab T4                                | 4 bit text encoder, 8 bit image model, about 7GB of VRAM                                                         |
+
+You can also run the pipeline directly:
+
+```bash
+.venv\Scripts\python ai\pixpaw_ai.py photo.jpg my-pet --species cat --details "black cat, yellow green eyes"
+```
+
+`--quality standard` draws 64px frames instead of 96px. `--backend cloudflare` uses Cloudflare instead of your GPU (set `CF_ACCOUNT_ID` and `CF_API_TOKEN`). `--candidates 4` saves base drawings and stops, and `--base base_candidate_2.png` finishes the pet from the one you like. `python ai/pixpaw_ai.py --help` lists the rest.
+
+### Quick pet (no AI, offline)
+
+Right click, then **Quick pet from photo (no AI)…**
 
 For the best cutout, install rembg (`pip install "rembg[cpu]"`). Pixpaw uses it automatically when it's installed, still on your machine. Without it, Pixpaw cuts the pet out with a border flood fill, which works well on plain backgrounds. A PNG that already has a transparent background always works.
 
-Build an installer with `npm run dist` (output goes in `dist/`). Pushing a `v*` tag builds Windows, Mac and Linux versions through GitHub Actions. Mac builds are unsigned, so right click and choose Open the first time.
+From a terminal: `npm run make-pet -- photo.jpg Biscuit`
 
-Make a pet without the app: `npm run make-pet -- photo.jpg Biscuit`
+### Saving and sharing pets
+
+Every pet you make stays in the **Pets** menu. They live in the app's data folder (right click, then **Open pets folder**). **Export this pet…** saves one as a folder you can back up or send to a friend, who adds it with **Import pet pack…**
 
 ## Pet pack format
 
-A pet is a folder with two files. Anything that writes this format works, so a better generator (for example an AI model) can drop in without touching the app.
+A pet is a folder with two files. Anything that writes this format works, so a different generator can drop in without touching the app.
 
 ```
 biscuit/
@@ -53,25 +108,27 @@ biscuit/
   "cell": 64,
   "facing": "right",
   "animations": {
-    "idle":    { "row": 0, "frames": 4, "fps": 5 },
-    "walk":    { "row": 1, "frames": 4, "fps": 8 },
-    "sit":     { "row": 2, "frames": 2, "fps": 2 },
-    "sleep":   { "row": 3, "frames": 2, "fps": 1.5 },
-    "wave":    { "row": 4, "frames": 4, "fps": 6 },
-    "smile":   { "row": 5, "frames": 4, "fps": 6 },
-    "cry":     { "row": 6, "frames": 4, "fps": 6 },
+    "idle": { "row": 0, "frames": 4, "fps": 5 },
+    "walk": { "row": 1, "frames": 4, "fps": 8 },
+    "sit": { "row": 2, "frames": 2, "fps": 2 },
+    "sleep": { "row": 3, "frames": 2, "fps": 1.5 },
+    "wave": { "row": 4, "frames": 4, "fps": 6 },
+    "smile": { "row": 5, "frames": 4, "fps": 6 },
+    "cry": { "row": 6, "frames": 4, "fps": 6 },
     "dragged": { "row": 7, "frames": 2, "fps": 4 },
-    "fall":    { "row": 8, "frames": 2, "fps": 1 },
-    "play":    { "row": 9, "frames": 6, "fps": 10 }
+    "fall": { "row": 8, "frames": 2, "fps": 1 },
+    "play": { "row": 9, "frames": 6, "fps": 10 }
   }
 }
 ```
 
-`fall` frame 0 plays in the air and frame 1 plays on landing. Your pets live in the app's data folder (right click, then **Open pets folder**).
+Only `idle` is required. A missing animation falls back to `idle`. `fall` frame 0 plays in the air and frame 1 plays on landing. Pixpaw checks a pack when it imports or loads it and says what is wrong if every animation doesn't fit inside `sheet.png`.
 
 ![kitten sheet](docs/kitten-sheet.png)
 
-## How the generator works
+## How it works
+
+### Quick pets
 
 `src/generator.js` is pure JavaScript with no native modules:
 
@@ -81,58 +138,48 @@ biscuit/
 4. Reduce to a 20 color palette (median cut) and add a 1px dark outline
 5. Draw every animation frame by squashing, stretching, leaning, flipping and dimming the sprite, then add small stamps (hearts, tears, sparkles)
 
-## AI pets (the cute ones)
-
-**Quick pet** shrinks your photo into pixels. **AI pet** has FLUX.2 klein 4B (Apache 2.0) redraw your pet as a chibi pixel art character with real poses: legs walking, a paw waving, curling up to sleep.
-
-### Easiest: free Cloudflare key (no Python, no GPU)
-
-1. Right click the pet → **AI settings → Set up Cloudflare key…**
-2. Follow the 3 steps in that window (free account, copy Account ID, create a Workers AI token) and paste them in
-3. Right click → **New AI pet from photo…**: choose a photo, say what animal it is, optionally describe it ("black cat, yellow green eyes, purple collar with a star tag"), and pick a quality
-4. Pick your favorite of the base drawings, then wait a few minutes
-
-| Quality | What it does | Free pets a day |
-|---|---|---|
-| **High** (default) | Pick from 4 base drawings, 1.5x bigger canvases, 96px frames, every animation drawn twice and the best kept | about 1 to 2 |
-| Standard | Pick from 2 drawings, 64px frames, one try per animation unless it fails | about 5 |
-
-Both use your photo as a second reference for every animation so colors, eyes and accessories stay true. The free tier resets 00:00 UTC. Your photo is sent to Cloudflare. The token is stored encrypted with your OS keychain.
-
-### Free GPU: Google Colab
-
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hunar2006/pixpaw/blob/main/colab/pixpaw_colab.ipynb) Set the runtime to T4 GPU, press play, upload a photo, and a pet pack zip downloads in about 10 minutes. Unzip it and use **Import pet pack…**
-
-### Your own NVIDIA GPU (free, unlimited, offline)
-
-One time setup, from the pixpaw folder (installs Python packages into `.venv` and downloads the model, about 20GB in total):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File ai\setup-gpu.ps1
-```
-
-Then right click → **AI settings → Draw with my NVIDIA GPU**, and use **New AI pet from photo…** as usual. Needs Python 3.10 to 3.13 and a recent NVIDIA driver.
-
-| Card | How it runs |
-|---|---|
-| 20GB+ | Full quality, all on the GPU |
-| 12 to 20GB (RTX 4070 Ti Super, 4080, 5070 Ti, 5080) | Full quality, each half of the model moves onto the GPU only while it runs (needs about 16GB of free system RAM) |
-| Under 12GB, Colab T4 | 4 bit text encoder, 8 bit image model, about 7GB of VRAM |
-
-Or run it directly: `.venv\Scripts\python ai\pixpaw_ai.py photo.jpg my-pet --species cat --details "black cat, yellow green eyes"`
-
-### How it works
+### AI pets
 
 1. Draw one base pixel art sprite from the photo
-2. Draw each animation row as a small grid with the base sprite as the reference (one row per call keeps the pet consistent; one giant sheet loses likeness)
-3. Clean up in code: key out the background, slice the grid, one scale per row (matched to the base by silhouette area), shrink to 64px, lock colors to the base palette, fix facing, anchor each frame
-4. Redraw rows with missing frames, drifting colors, or jumpy loops (3 tries each)
+2. Draw each animation row as a small grid with the base sprite and the photo as references (one row per call keeps the pet consistent; one giant sheet loses likeness)
+3. Clean up in code: key out the background, slice the grid, one scale per row (matched to the base by silhouette area), shrink to the cell size, lock colors to the base palette, fix facing, anchor each frame
+4. Redraw rows with missing frames, drifting colors or jumpy loops (3 tries each), and keep the try that looks most like the base
 
-The same pipeline exists in JavaScript (`src/ai.js`, used by the app with Cloudflare) and Python (`ai/pixpaw_ai.py`, for GPUs). `node src/ai.js photo.jpg out --mock` tests it without a model.
+The same pipeline exists in JavaScript (`src/ai.js`, used by the app with Cloudflare) and Python (`ai/pixpaw_ai.py`, for GPUs). Both read the animation rows, quality levels and prompts from `ai/rows.json`, so a change there reaches both.
 
-### Saving and sharing pets
+### The app
 
-Every pet you make stays in the **Pets** menu. They live in the app's data folder (right click → **Open pets folder**). **Export this pet…** saves one as a folder you can back up or send to a friend, who adds it with **Import pet pack…**
+| File                                          | What it does                                                         |
+| --------------------------------------------- | -------------------------------------------------------------------- |
+| `src/main.js`                                 | Starts the app and wires the pet window's messages                   |
+| `src/windows.js`                              | The pet, setup and new pet windows                                   |
+| `src/menu.js`                                 | The right click menu and the tray                                    |
+| `src/pets.js`, `src/pack.js`                  | Listing, importing and exporting pets, and checking pet packs        |
+| `src/settings.js`                             | Settings file and the encrypted Cloudflare token                     |
+| `src/ai-jobs.js`                              | Runs AI pets in a worker (Cloudflare) or a Python process (your GPU) |
+| `src/image.js`                                | Shared image helpers (decode, crop, scale, palette, outline, PNG)    |
+| `src/pet.js`, `src/newpet.js`, `src/setup.js` | The pages shown in each window                                       |
+
+## Development
+
+```bash
+npm test                         # node:test suite
+pip install numpy pillow pytest
+pytest test                      # Python pipeline with the mock backend
+npm run lint                     # ESLint and Prettier
+npm run format                   # fix formatting
+```
+
+Try the AI pipeline without a model or network:
+
+```bash
+node src/ai.js photo.jpg out --mock
+python ai/pixpaw_ai.py photo.jpg out --backend mock
+```
+
+Build an installer with `npm run dist` (output goes in `dist/`). Pushing a `v*` tag builds Windows, Mac and Linux versions through GitHub Actions. Mac builds are unsigned, so right click and choose Open the first time.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## Roadmap
 

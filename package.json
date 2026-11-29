@@ -5,8 +5,29 @@
   "main": "src/main.js",
   "license": "MIT",
   "author": "Hunar Pasricha",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hunar2006/pixpaw.git"
+  },
+  "homepage": "https://github.com/hunar2006/pixpaw#readme",
+  "keywords": [
+    "desktop-pet",
+    "pixel-art",
+    "electron",
+    "sprite-sheet",
+    "photo-to-sprite",
+    "ai",
+    "cloudflare-workers-ai",
+    "flux"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
     "make-pet": "node src/cli.js",
     "build-kitten": "node scripts/build-default-pet.js",
     "dist": "electron-builder"
@@ -16,16 +37,38 @@
     "pngjs": "^7.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "electron": "^45.0.0",
-    "electron-builder": "^26.0.0"
+    "electron-builder": "^26.0.0",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1"
   },
   "build": {
     "appId": "dev.hunar.pixpaw",
     "productName": "Pixpaw",
     "asar": false,
-    "files": ["src/**", "assets/**", "ai/**", "package.json"],
-    "win": { "target": ["nsis", "portable"] },
-    "mac": { "target": "dmg", "category": "public.app-category.entertainment" },
-    "linux": { "target": "AppImage" }
+    "files": [
+      "src/**",
+      "assets/**",
+      "ai/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.entertainment"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  },
+  "allowScripts": {
+    "electron-winstaller": true
   }
 }

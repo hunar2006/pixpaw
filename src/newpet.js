@@ -7,7 +7,8 @@ newpet.estimates().then((e) => {
   if (e.backend === 'local') {
     $('q-high').textContent = 'your GPU, unlimited';
     $('q-standard').textContent = 'your GPU, faster';
-    document.querySelector('.quality + .hint').textContent = 'High: bigger and more detailed frames, every animation drawn twice and the best kept.';
+    document.querySelector('.quality + .hint').textContent =
+      'High: bigger and more detailed frames, every animation drawn twice and the best kept.';
     return;
   }
   for (const q of ['high', 'standard']) {
@@ -56,13 +57,21 @@ newpet.on('pick', ({ images, round }) => {
     const img = document.createElement('img');
     img.src = src;
     b.appendChild(img);
-    b.onclick = () => { show('s-work'); $('work-label').textContent = 'great pick! drawing the animations…'; newpet.picked(i); };
+    b.onclick = () => {
+      show('s-work');
+      $('work-label').textContent = 'great pick! drawing the animations…';
+      newpet.picked(i);
+    };
     box.appendChild(b);
   });
   $('reroll').style.display = round >= 1 ? 'none' : '';
   show('s-pick');
 });
-$('reroll').onclick = () => { show('s-work'); $('work-label').textContent = 'drawing new ideas…'; newpet.picked(-1); };
+$('reroll').onclick = () => {
+  show('s-work');
+  $('work-label').textContent = 'drawing new ideas…';
+  newpet.picked(-1);
+};
 
 newpet.on('done', () => show('s-done'));
 newpet.on('error', (msg) => {

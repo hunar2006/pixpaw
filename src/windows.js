@@ -1,0 +1,85 @@
+// The app's windows: the transparent pet window, the Cloudflare key window and the New AI pet window.
+const { BrowserWindow, shell } = require('electron');
+const path = require('path');
+const { settings } = require('./settings');
+
+let win, setupWin, newPetWin;
+
+function createPetWindow() {
+  win = new BrowserWindow({
+    width: 200,
+    height: 230,
+    transparent: true,
+    frame: false,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: false,
+    backgroundColor: '#00000000',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      backgroundThrottling: false,
+      autoplayPolicy: 'no-user-gesture-required',
+    },
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.loadFile(path.join(__dirname, 'index.html'));
+  win.once('ready-to-show', () => {
+    if (!settings.hidden) win.showInactive();
+  });
+  return win;
+}
+
+const petWindow = () => win;
+
+// speech bubble over the pet: a string, or { text, secs }
+const say = (msg) => win.webContents.send('say', msg);
+
+function openSetup() {
+  if (setupWin && !setupWin.isDestroyed()) return setupWin.focus();
+  setupWin = new BrowserWindow({
+    width: 500,
+    height: 500,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    title: 'Set up AI pets',
+    autoHideMenuBar: true,
+    backgroundColor: '#fbf7ee',
+    webPreferences: { preload: path.join(__dirname, 'setup-preload.js') },
+  });
+  setupWin.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\/(dash\.)?cloudflare\.com\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  setupWin.loadFile(path.join(__dirname, 'setup.html'));
+}
+
+// the New AI pet window (Cloudflare): photo, species, details, quality, then pick a base drawing
+function openNewPet() {
+  if (newPetWin && !newPetWin.isDestroyed()) return newPetWin.focus();
+  newPetWin = new BrowserWindow({
+    width: 480,
+    height: 640,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    title: 'New AI pet',
+    autoHideMenuBar: true,
+    backgroundColor: '#fbf7ee',
+    webPreferences: { preload: path.join(__dirname, 'newpet-preload.js') },
+  });
+  newPetWin.loadFile(path.join(__dirname, 'newpet.html'));
+}
+
+// the New AI pet window if it's open, else null
+const newPetWindow = () => (newPetWin && !newPetWin.isDestroyed() ? newPetWin : null);
+const toNewPet = (channel, v) => newPetWindow()?.webContents.send(`np-${channel}`, v);
+
+module.exports = { createPetWindow, petWindow, say, openSetup, openNewPet, newPetWindow, toNewPet };

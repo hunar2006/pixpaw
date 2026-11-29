@@ -1,44 +1,114 @@
 <!doctype html>
 <html>
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
-<title>Set up AI pets</title>
-<style>
-  body { font: 14px "Segoe UI", system-ui, sans-serif; margin: 0; padding: 20px 24px; background: #fbf7ee; color: #1e161e; }
-  h1 { font-size: 18px; margin: 0 0 4px; }
-  p.sub { margin: 0 0 14px; color: #5b5260; }
-  ol { padding-left: 20px; margin: 0 0 14px; }
-  li { margin-bottom: 6px; }
-  a { color: #b4521f; }
-  label { display: block; font-weight: 600; margin: 10px 0 4px; }
-  input { width: 100%; box-sizing: border-box; padding: 8px; border: 2px solid #1e161e; border-radius: 8px; font: inherit; background: #fff; }
-  .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
-  button { padding: 8px 16px; border: 2px solid #1e161e; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; background: #fff; }
-  button.primary { background: #f2c94c; }
-  .note { font-size: 12px; color: #5b5260; margin-top: 12px; }
-  #status { font-size: 13px; margin-top: 8px; min-height: 18px; }
-  .bad { color: #b3261e; } .ok { color: #1f7a3a; }
-</style>
-</head>
-<body>
-  <h1>Set up AI pets</h1>
-  <p class="sub">AI pets are drawn by FLUX.2 klein on Cloudflare, using your own free account. One time setup, about 5 minutes.</p>
-  <ol>
-    <li>Make a free account at <a href="https://dash.cloudflare.com/sign-up" target="_blank">dash.cloudflare.com</a></li>
-    <li>Open <a href="https://dash.cloudflare.com/?to=/:account/ai/workers-ai" target="_blank">Workers AI</a>, choose <b>Use REST API</b>, and copy your <b>Account ID</b></li>
-    <li>On the same page click <b>Create a Workers AI API Token</b>, then copy the token</li>
-  </ol>
-  <label for="acct">Account ID</label>
-  <input id="acct" spellcheck="false" autocomplete="off">
-  <label for="token">API token</label>
-  <input id="token" type="password" spellcheck="false" autocomplete="off">
-  <div id="status"></div>
-  <div class="row">
-    <button id="cancel">Cancel</button>
-    <button id="save" class="primary">Save</button>
-  </div>
-  <p class="note">The free tier covers about 5 pets a day and resets at 00:00 UTC. Your photo is sent to Cloudflare to draw the pet. The token is stored encrypted on this computer and only ever sent to Cloudflare.</p>
-  <script src="setup.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <title>Set up AI pets</title>
+    <style>
+      body {
+        font:
+          14px 'Segoe UI',
+          system-ui,
+          sans-serif;
+        margin: 0;
+        padding: 20px 24px;
+        background: #fbf7ee;
+        color: #1e161e;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 4px;
+      }
+      p.sub {
+        margin: 0 0 14px;
+        color: #5b5260;
+      }
+      ol {
+        padding-left: 20px;
+        margin: 0 0 14px;
+      }
+      li {
+        margin-bottom: 6px;
+      }
+      a {
+        color: #b4521f;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin: 10px 0 4px;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 8px;
+        border: 2px solid #1e161e;
+        border-radius: 8px;
+        font: inherit;
+        background: #fff;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+        margin-top: 16px;
+      }
+      button {
+        padding: 8px 16px;
+        border: 2px solid #1e161e;
+        border-radius: 8px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        background: #fff;
+      }
+      button.primary {
+        background: #f2c94c;
+      }
+      .note {
+        font-size: 12px;
+        color: #5b5260;
+        margin-top: 12px;
+      }
+      #status {
+        font-size: 13px;
+        margin-top: 8px;
+        min-height: 18px;
+      }
+      .bad {
+        color: #b3261e;
+      }
+      .ok {
+        color: #1f7a3a;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Set up AI pets</h1>
+    <p class="sub">
+      AI pets are drawn by FLUX.2 klein on Cloudflare, using your own free account. One time setup, about 5 minutes.
+    </p>
+    <ol>
+      <li>Make a free account at <a href="https://dash.cloudflare.com/sign-up" target="_blank">dash.cloudflare.com</a></li>
+      <li>
+        Open <a href="https://dash.cloudflare.com/?to=/:account/ai/workers-ai" target="_blank">Workers AI</a>, choose
+        <b>Use REST API</b>, and copy your <b>Account ID</b>
+      </li>
+      <li>On the same page click <b>Create a Workers AI API Token</b>, then copy the token</li>
+    </ol>
+    <label for="acct">Account ID</label>
+    <input id="acct" spellcheck="false" autocomplete="off" />
+    <label for="token">API token</label>
+    <input id="token" type="password" spellcheck="false" autocomplete="off" />
+    <div id="status"></div>
+    <div class="row">
+      <button id="cancel">Cancel</button>
+      <button id="save" class="primary">Save</button>
+    </div>
+    <p class="note">
+      The free tier covers about 5 pets a day and resets at 00:00 UTC. Your photo is sent to Cloudflare to draw the pet. The token
+      is stored encrypted on this computer and only ever sent to Cloudflare.
+    </p>
+    <script src="setup.js"></script>
+  </body>
 </html>

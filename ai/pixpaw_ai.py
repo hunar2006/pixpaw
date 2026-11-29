@@ -4,15 +4,18 @@
 Turns one photo into a pet pack with AI drawn poses, using FLUX.2 klein 4B
 (Apache 2.0). It draws one base sprite from the photo, then one animation row
 per call with that base sprite as the reference, and cleans every frame up in
-code (key out, slice, scale, palette lock, align) into Pixpaw's 64px sheet.
+code (key out, slice, scale, palette lock, align) into a Pixpaw sheet.
 
   python ai/pixpaw_ai.py photo.jpg out_dir --species cat                  # local GPU
   python ai/pixpaw_ai.py photo.jpg out_dir --species dog --backend cloudflare
   python ai/pixpaw_ai.py photo.jpg out_dir --backend mock                 # no model, for testing
 
 Cloudflare needs CF_ACCOUNT_ID and CF_API_TOKEN (your own free account,
-Workers AI permission). One pet costs about 1,400 to 2,000 of the 10,000 free
-daily neurons.
+Workers AI permission); one standard pet uses about 1,700 of the 10,000 free
+daily neurons, one high quality pet about 5,400. Pick --quality high (the
+default: 96px frames, bigger canvases, every row drawn twice and the better
+one kept) or standard (64px frames). The animation rows, quality levels and
+prompts come from ai/rows.json, shared with the app's JS pipeline (src/ai.js).
 
 Prints "PROGRESS done/total label" lines so the app can show progress.
 """
@@ -20,69 +23,66 @@ import argparse
 import base64
 import io
 import json
+import math
 import os
 import random
+import re
 import sys
 from collections import deque
 
 import numpy as np
 from PIL import Image, ImageOps
 
-CELL = 64          # frame size; set from --quality in main()
-TARGET_H = 52      # base pet height in the cell
-MAX_SIZE = 62      # no frame may pass this
-QUALITY = {
-    # high: 1.5x canvases, 96px frames, every row drawn at least twice and the best kept
-    "standard": dict(cell=64, target_h=52, canvas_scale=1.0, min_attempts=1),
-    "high": dict(cell=96, target_h=78, canvas_scale=1.5, min_attempts=2),
-}
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rows.json"), encoding="utf-8") as _f:
+    DATA = json.load(_f)
+QUALITY = DATA["quality"]
+ROWS = DATA["rows"]
+LOOPING = set(DATA["looping"])
+FOUR_LEGGED = set(DATA["fourLegged"])
 PALETTE = 20
 MAGENTA = (255, 0, 255)
 LABEL_DS = 4       # connected components are found at 1/4 resolution for speed
+MAX_CANVAS = 1920  # Cloudflare's largest image side
 
-# name, frames, grid cols, grid rows, canvas (w, h), anchor, fps, frame descriptions
-ROWS = [
-    ("idle", 4, 2, 2, (1024, 1024), "bottom", 5,
-     "1 standing relaxed; 2 chest slightly raised, breathing in; 3 standing with eyes closed in a blink; 4 chest slightly lowered, breathing out"),
-    ("walk", 4, 2, 2, (1024, 1024), "bottom", 8,
-     "1 front right leg and back left leg forward; 2 legs passing under the body; 3 front left leg and back right leg forward; 4 legs passing under the body, head bobbing slightly"),
-    ("sit", 2, 2, 1, (1024, 512), "bottom", 2,
-     "1 sitting upright on its haunches, tail around its paws; 2 same pose, head tilted slightly"),
-    ("sleep", 2, 2, 1, (1024, 512), "bottom", 1.5,
-     "1 curled up asleep, eyes closed; 2 same pose, body slightly expanded as it breathes, no letters or Z symbols"),
-    ("wave", 4, 2, 2, (1024, 1024), "bottom", 6,
-     "1 sitting, one front paw down; 2 paw raised to shoulder height; 3 paw raised high and tilted outward; 4 paw back at shoulder height"),
-    ("smile", 4, 2, 2, (1024, 1024), "bottom", 6,
-     "1 standing with a big happy smile and happy closed eyes; 2 crouching to hop; 3 small hop in the air; 4 landing, still smiling"),
-    ("cry", 4, 2, 2, (1024, 1024), "bottom", 6,
-     "1 sitting, ears down, teary eyes; 2 tears running down its cheeks; 3 head lowered, sobbing; 4 tears dripping, mouth wobbling"),
-    ("dragged", 2, 2, 1, (1024, 512), "top", 4,
-     "1 hanging by the scruff of its neck, legs dangling, body limp, nothing visible holding it; 2 same pose swung slightly, legs swaying"),
-    ("fall", 2, 2, 1, (1024, 512), "center", 1,
-     "1 falling with all four legs spread and ears up; 2 falling with legs flailing in another position, mouth open in surprise"),
-    ("play", 6, 3, 2, (1536, 1024), "bottom", 10,
-     "1 crouching low, eyeing a small red ball; 2 pouncing forward; 3 batting the ball with a front paw; 4 ball bouncing above its head; 5 catching the ball between its paws; 6 rolling onto its back holding the ball"),
-]
-LOOPING = {"idle", "walk", "sleep"}
-FOUR_LEGGED = {"cat", "dog", "hamster", "rabbit", "fox", "guinea pig", "pet", "puppy", "kitten"}
 
-PROMPT_BASE = (
-    "Redraw the {species} in image 1 as a brand new cute chibi pixel art desktop pet character.{details} "
-    "Copy only who it is: fur or skin colors, patterns and markings, eye color, ear and face shape, and accessories such as a collar or tag. "
-    "Do not copy the photo's pose, posture, camera angle, crop, lighting or background. "
-    "New pose: sitting upright, three quarter view facing slightly right, head toward the viewer, big expressive eyes, small happy face, "
-    "full body with paws and tail visible, centered with a wide margin, filling about 60 percent of the image height. "
-    "Clean dark outline, flat shading, limited palette. Plain solid magenta (#FF00FF) background, no shadow, no ground, no text."
-)
-PROMPT_ROW = (
-    "Image 1 is the reference pet sprite. Image 2 is a real photo of the same pet: use it only to check exact colors, "
-    "markings and accessories; ignore its pose, angle, lighting and style.{details} Draw a sprite sheet of this exact "
-    "same {species}: a grid of {cols} columns by {rows} rows of equal square cells, {n} frames in total, on a plain solid "
-    "magenta (#FF00FF) background. No borders, no grid lines, no text, no numbers. Each cell holds one full body frame, "
-    "drawn at the same size and the same position in every cell, filling about 70 percent of the cell height, three "
-    "quarter view facing right, with the same colors, markings, proportions and pixel art style as image 1. "
-    "Frames in reading order: {frames}"
-)
+class RowError(ValueError):
+    """A generated grid that can't be used (empty cell, two pets in a cell): draw it again."""
+
+
+def js_round(x):
+    """Round halves up like JavaScript's Math.round, so both pipelines place pixels the same way."""
+    return int(math.floor(x + 0.5))
+
+
+def fill(tpl, **vals):
+    return re.sub(r"\{(\w+)\}", lambda m: str(vals[m.group(1)]), tpl)
+
+
+def detail_text(details):
+    return fill(DATA["prompts"]["details"], details=details) if details else ""
+
+
+def prompt_base(species, details=""):
+    return fill(DATA["prompts"]["base"], species=species, details=detail_text(details))
+
+
+def prompt_row(species, details, row, frames):
+    return fill(DATA["prompts"]["row"], species=species, details=detail_text(details),
+                cols=row["cols"], rows=row["rows"], n=row["frames"], frames=frames)
+
+
+def leg_wording(text, species):
+    if species in FOUR_LEGGED:
+        return text
+    for old, new in DATA["legWording"]:
+        text = text.replace(old, new)
+    return text
+
+
+def canvas_for(row, cfg):
+    w, h = row["canvas"]
+    k = min(cfg["canvasScale"], MAX_CANVAS / w, MAX_CANVAS / h)
+    return js_round(w * k / 16) * 16, js_round(h * k / 16) * 16
 
 
 def log(*a):
@@ -319,22 +319,22 @@ def iou(a, b):
     return (a & b).sum() / u if u else 1.0
 
 
-def place(frame, anchor):
-    """Put a downscaled frame into a 64px cell by its anchor rule."""
-    cell = np.zeros((CELL, CELL, 4), np.uint8)
+def place(frame, anchor, C):
+    """Put a downscaled frame into a C px cell by its anchor rule."""
+    cell = np.zeros((C, C, 4), np.uint8)
     a = frame[..., 3] > 0
     ys, xs = np.nonzero(a)
-    cx = xs.mean()
+    mid, pad = C / 2, js_round(C / 32)
     if anchor == "bottom":
-        ox, oy = round(CELL / 2 - cx), CELL - CELL // 32 - ys.max()
+        ox, oy = js_round(mid - xs.mean()), C - pad - ys.max()
     elif anchor == "top":
-        ox, oy = round(CELL / 2 - cx), CELL // 32 - ys.min()
+        ox, oy = js_round(mid - xs.mean()), pad - ys.min()
     else:
-        ox = round(CELL / 2 - (xs.min() + xs.max() + 1) / 2)
-        oy = round(CELL / 2 - (ys.min() + ys.max() + 1) / 2)
+        ox = js_round(mid - (xs.min() + xs.max() + 1) / 2)
+        oy = js_round(mid - (ys.min() + ys.max() + 1) / 2)
     for y, x in zip(ys, xs):
         X, Y = x + ox, y + oy
-        if 0 <= X < CELL and 0 <= Y < CELL:
+        if 0 <= X < C and 0 <= Y < C:
             cell[Y, X] = frame[y, x]
     return cell
 
@@ -376,14 +376,14 @@ def prep_photo(path):
 class Base:
     """The chosen base sprite and everything the rows are measured against."""
 
-    def __init__(self, img):
+    def __init__(self, img, cfg):
         rgba = largest_only(key_out(np.array(img.convert("RGB"))))
         b = bbox(rgba[..., 3])
         self.rgba = rgba[b[1]:b[3], b[0]:b[2]]
         self.h = self.rgba.shape[0]
         self.area = int((self.rgba[..., 3] > 0).sum())
-        k = TARGET_H / self.h
-        self.small = downscale(self.rgba, round(self.rgba.shape[1] * k), TARGET_H)
+        k = cfg["targetH"] / self.h
+        self.small = downscale(self.rgba, js_round(self.rgba.shape[1] * k), cfg["targetH"])
         self.palette = build_palette(self.small)
         self.sil = silhouette(self.small[..., 3])
         self.sil_flip = silhouette(self.small[:, ::-1, 3])
@@ -397,7 +397,7 @@ class Base:
 
 def slice_row(img, row):
     """Split a generated grid into its frames (full resolution RGBA crops). Raises on a bad grid."""
-    name, n, cols, rows = row[:4]
+    name, n, cols, rows = row["name"], row["frames"], row["cols"], row["rows"]
     rgba = key_out(np.array(img.convert("RGB")))
     H, W = rgba.shape[:2]
     cw, ch = W / cols, H / rows
@@ -417,9 +417,9 @@ def slice_row(img, row):
     for i in range(n):
         parts = sorted(cells[i], reverse=True)
         if not parts:
-            raise ValueError(f"{name}: frame {i + 1} is empty")
+            raise RowError(f"{name}: frame {i + 1} is empty")
         if len(parts) > 1 and parts[1][0] > 0.5 * parts[0][0]:
-            raise ValueError(f"{name}: frame {i + 1} has two pets")
+            raise RowError(f"{name}: frame {i + 1} has two pets")
         x0, y0, x1, y1 = parts[0][2]
         near = max(x1 - x0, y1 - y0) * 0.3
         keep = [p for p in parts if p is parts[0] or (
@@ -433,25 +433,28 @@ def slice_row(img, row):
     return frames
 
 
-def clean_row(frames, row, base):
-    """Scale, downscale, palette lock, face and place a row. Returns (cells, score, problems)."""
-    name, anchor = row[0], row[5]
-    areas = [int((f[..., 3] > 0).sum()) for f in frames]
-    k = (TARGET_H / base.h) * np.sqrt(base.area / np.median(areas))
-    k = min(k, min(MAX_SIZE / max(f.shape[0], f.shape[1]) for f in frames))
-    cells, errs, problems = [], [], []
+def clean_row(frames, row, base, cfg):
+    """Scale, downscale, palette lock, face and place a row. Returns (cells, err, problems, score), lower score is better."""
+    name, anchor, C = row["name"], row["anchor"], cfg["cell"]
+    max_size = C - 2 * js_round(C / 32)
+    areas = sorted(int((f[..., 3] > 0).sum()) for f in frames)
+    k = (cfg["targetH"] / base.h) * math.sqrt(base.area / areas[len(areas) // 2])
+    k = min(k, min(max_size / max(f.shape[0], f.shape[1]) for f in frames))
+    cells, errs, problems, likeness = [], [], [], []
     for f in frames:
-        small = downscale(f, round(f.shape[1] * k), round(f.shape[0] * k))
+        small = downscale(f, js_round(f.shape[1] * k), js_round(f.shape[0] * k))
         if not (small[..., 3] > 0).any():
             problems.append("frame vanished when shrunk")
-            cells.append(np.zeros((CELL, CELL, 4), np.uint8))
+            cells.append(np.zeros((C, C, 4), np.uint8))
             continue
         small, err = lock_palette(small, base.palette)
         errs.append(err)
         s = silhouette(small[..., 3])
-        if iou(s, base.sil_flip) > iou(s, base.sil) + 0.1:
+        same, mirrored = iou(s, base.sil), iou(s, base.sil_flip)
+        if mirrored > same + 0.1:
             small = small[:, ::-1].copy()
-        cells.append(place(small, anchor))
+        likeness.append(max(same, mirrored))
+        cells.append(place(small, anchor, C))
     if name in LOOPING:
         for a, b in zip(cells, cells[1:] + cells[:1]):
             if iou(a[..., 3] > 0, b[..., 3] > 0) < 0.6:
@@ -460,7 +463,9 @@ def clean_row(frames, row, base):
     err = float(np.mean(errs)) if errs else 999.0
     if err > 40:
         problems.append(f"colors drift from the base (error {err:.0f})")
-    return cells, err, problems
+    like = float(np.mean(likeness)) if likeness else 0.0
+    # problems dominate, then color drift, then how far the shape strays from the base
+    return cells, err, problems, len(problems) * 1000 + err + (1 - like) * 40
 
 
 # ---------------------------------------------------------------- main
@@ -471,100 +476,103 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--species", default="pet", help="one word: cat, dog, rabbit, person...")
     ap.add_argument("--name", help="pet name (defaults to the photo's file name)")
+    ap.add_argument("--details", default="", help='what the pet looks like, e.g. "black cat, yellow green eyes, purple collar"')
+    ap.add_argument("--quality", choices=sorted(QUALITY), default="high",
+                    help="high (default): 96px frames, 1.5x canvases, every row drawn twice and the better one kept. standard: 64px frames")
     ap.add_argument("--backend", choices=["local", "cloudflare", "mock"], default="local")
-    ap.add_argument("--candidates", type=int, default=1, help="base sprites to draw; >1 saves them and stops so you can pick")
+    ap.add_argument("--candidates", type=int, default=None,
+                    help="draw this many base sprites, save them and stop so you can pick one with --base "
+                         "(default: draw until one is usable, up to 2 for standard or 4 for high)")
     ap.add_argument("--base", help="use this base sprite image instead of drawing one")
     ap.add_argument("--seed", type=int, default=None)
-    ap.add_argument("--retries", type=int, default=3)
-    ap.add_argument("--quality", choices=["high", "standard"], default="high")
-    ap.add_argument("--details", default="", help='optional description, e.g. "black cat, yellow green eyes, purple collar"')
+    ap.add_argument("--retries", type=int, default=None, help="most tries per animation row (default: 3)")
     ap.add_argument("--low-memory", action=argparse.BooleanOptionalAction, default=None,
-                    help="local: quantize to fit about 7GB of VRAM (default: on when the GPU has under 16GB)")
+                    help="local: quantize to fit about 7GB of VRAM (default: on when the GPU has under 12GB)")
     ap.add_argument("--dtype", choices=["auto", "bf16", "fp16"], default="auto")
     args = ap.parse_args()
 
-    global CELL, TARGET_H, MAX_SIZE
     cfg = QUALITY[args.quality]
-    CELL, TARGET_H = cfg["cell"], cfg["target_h"]
-    MAX_SIZE = CELL - 2 * (CELL // 32)
-    details = " ".join(args.details.split())[:200]
-    details_txt = f" Details about this pet: {details}." if details else ""
+    C = cfg["cell"]
+    max_attempts = args.retries or cfg["maxAttempts"]
     os.makedirs(args.out, exist_ok=True)
     name = args.name or os.path.splitext(os.path.basename(args.photo))[0]
     species = args.species.strip().lower()
+    details = " ".join(args.details.split())[:200]
     seed = args.seed if args.seed is not None else random.randint(0, 2**31 - 1)
-    # cut the photo out before the model loads, so both never sit in memory at once
-    photo = None if args.base else prep_photo(args.photo)
+    # cut the photo out before the model loads, so both never sit in memory at once.
+    # it's the second reference for every row, so it's needed even with --base
+    photo = prep_photo(args.photo)
     if args.backend == "local":
         gen = LocalBackend(low_memory=args.low_memory, dtype=args.dtype)
     else:
         gen = {"cloudflare": CloudflareBackend, "mock": MockBackend}[args.backend]()
-    total = (0 if args.base else args.candidates) + len(ROWS)
+    total = (0 if args.base else 1) + len(ROWS)
     done = 0
 
     # 1. base sprite
     if args.base:
         base_img = Image.open(args.base)
-    else:
-        cands = []
+        base = Base(base_img, cfg)
+    elif args.candidates and args.candidates > 1:
         for c in range(args.candidates):
             log(f"PROGRESS {done}/{total} base sprite")
-            cands.append(gen(PROMPT_BASE.format(species=species, details=details_txt), [photo], 1024, 1024, seed + c))
-            done += 1
-        if args.candidates > 1:
-            for i, im in enumerate(cands):
-                im.save(os.path.join(args.out, f"base_candidate_{i + 1}.png"))
-            log(f"saved {len(cands)} base candidates in {args.out}. Rerun with --base <file> to use one.")
-            return
-        base_img = cands[0]
-    base = Base(base_img)
-    refs = [base.ref] + ([photo] if photo is not None else [])  # photo: second reference for colors and accessories
+            gen(prompt_base(species, details), [photo], 1024, 1024, seed + c).save(
+                os.path.join(args.out, f"base_candidate_{c + 1}.png"))
+        log(f"saved {args.candidates} base candidates in {args.out}. Rerun with --base <file> to use one.")
+        return
+    else:
+        base = None
+        for c in range(args.candidates or cfg["candidates"]):
+            log(f"PROGRESS {done}/{total} base sprite")
+            base_img = gen(prompt_base(species, details), [photo], 1024, 1024, seed + c)
+            try:
+                base = Base(base_img, cfg)
+                break
+            except (RuntimeError, ValueError, TypeError) as e:
+                log(f"  base sprite {c + 1} isn't usable ({e}), drawing another")
+        if base is None:
+            sys.exit("The AI didn't draw a usable pet. Try again, or try a clearer photo.")
+        done += 1
     base_img.save(os.path.join(args.out, "base.png"))
 
-    # 2. one row per call, retry bad rows with new seeds
-    sheet = np.zeros((len(ROWS) * CELL, 6 * CELL, 4), np.uint8)
+    # 2. one row per call with the base sprite and the photo as references; keep the best attempt
+    sheet = np.zeros((len(ROWS) * C, 6 * C, 4), np.uint8)
     animations = {}
-    four_legged = species in FOUR_LEGGED
     for r, row in enumerate(ROWS):
-        rname, n, cols, rows, (w, h), anchor, fps, frames_txt = row
-        k = min(cfg["canvas_scale"], 1920 / w, 1920 / h)
-        w, h = round(w * k / 16) * 16, round(h * k / 16) * 16
-        if not four_legged:
-            frames_txt = frames_txt.replace("front right leg and back left leg", "right leg").replace(
-                "front left leg and back right leg", "left leg").replace("all four legs", "arms and legs").replace(
-                "by the scruff of its neck", "by the back of its collar").replace("front paw", "hand").replace("paw", "hand")
-        prompt = PROMPT_ROW.format(species=species, details=details_txt, cols=cols, rows=rows, n=n, frames=frames_txt)
+        rname, n = row["name"], row["frames"]
+        w, h = canvas_for(row, cfg)
+        prompt = prompt_row(species, details, row, leg_wording(row["describe"], species))
         log(f"PROGRESS {done}/{total} {rname}")
-        best = None
-        for attempt in range(max(args.retries, cfg["min_attempts"])):
-            if best is not None and attempt >= cfg["min_attempts"] and not best[2]:
+        best = None  # (score, cells, problems)
+        for attempt in range(max_attempts):
+            if best and attempt >= cfg["minAttempts"] and not best[2]:
                 break
             try:
-                img = gen(prompt, refs, w, h, seed + 1000 * (r + 1) + attempt,
-                          meta={"name": rname, "n": n, "cols": cols, "rows": rows})
-                cells, err, problems = clean_row(slice_row(img, row), row, base)
-            except ValueError as e:
+                img = gen(prompt, [base.ref, photo], w, h, seed + 1000 * (r + 1) + attempt,
+                          meta={"name": rname, "n": n, "cols": row["cols"], "rows": row["rows"]})
+                cells, err, problems, score = clean_row(slice_row(img, row), row, base, cfg)
+            except RowError as e:
                 log(f"  {rname} attempt {attempt + 1}: {e}")
                 continue
-            score = (len(problems), err)
-            if best is None or score < best[0]:
-                best = (score, cells, problems)
             if problems:
                 log(f"  {rname} attempt {attempt + 1}: {'; '.join(problems)}")
+            if best is None or score < best[0]:
+                best = (score, cells, problems)
         if best is None:
-            sys.exit(f"Couldn't get a usable {rname} row after {args.retries} tries. Try again with another --seed.")
+            sys.exit(f"Couldn't get a usable {rname} row after {max_attempts} tries. Try again with another --seed.")
         if best[2]:
             log(f"  kept {rname} with warnings: {'; '.join(best[2])}")
         for i, cell in enumerate(best[1]):
-            sheet[r * CELL:(r + 1) * CELL, i * CELL:(i + 1) * CELL] = cell
-        animations[rname] = {"row": r, "frames": n, "fps": fps}
+            sheet[r * C:(r + 1) * C, i * C:(i + 1) * C] = cell
+        animations[rname] = {"row": r, "frames": n, "fps": row["fps"]}
         done += 1
 
     # 3. write the pet pack
     Image.fromarray(sheet, "RGBA").save(os.path.join(args.out, "sheet.png"))
     Image.fromarray(base.small, "RGBA").save(os.path.join(args.out, "sprite.png"))
-    manifest = {"format": "pixpaw-pet/1", "name": name, "cell": CELL, "facing": "right",
-                "generator": f"pixpaw-ai flux.2-klein-4b ({args.backend})", "seed": seed, "animations": animations}
+    manifest = {"format": "pixpaw-pet/1", "name": name, "cell": C, "facing": "right",
+                "generator": f"pixpaw-ai flux.2-klein-4b ({args.backend}) {args.quality}", "seed": seed,
+                "animations": animations}
     with open(os.path.join(args.out, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=2)
     log(f"PROGRESS {total}/{total} done")

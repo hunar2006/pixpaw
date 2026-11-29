@@ -1,78 +1,196 @@
 <!doctype html>
 <html>
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
-<title>New AI pet</title>
-<style>
-  body { font: 14px "Segoe UI", system-ui, sans-serif; margin: 0; padding: 20px 24px; background: #fbf7ee; color: #1e161e; }
-  h1 { font-size: 18px; margin: 0 0 14px; }
-  label { display: block; font-weight: 600; margin: 12px 0 4px; }
-  input[type=text], select { width: 100%; box-sizing: border-box; padding: 8px; border: 2px solid #1e161e; border-radius: 8px; font: inherit; background: #fff; }
-  button { padding: 8px 16px; border: 2px solid #1e161e; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; background: #fff; }
-  button.primary { background: #f2c94c; }
-  button:disabled { opacity: 0.5; cursor: default; }
-  .photo { display: flex; gap: 12px; align-items: center; }
-  .photo img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 2px solid #1e161e; display: none; }
-  .quality { display: flex; gap: 8px; }
-  .quality label { flex: 1; margin: 0; font-weight: 400; border: 2px solid #1e161e; border-radius: 8px; padding: 8px; cursor: pointer; background: #fff; }
-  .quality input { margin-right: 6px; }
-  .quality b { display: block; }
-  .hint { font-size: 12px; color: #5b5260; margin-top: 4px; }
-  .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
-  .step { display: none; }
-  .step.on { display: block; }
-  .bar { height: 12px; border: 2px solid #1e161e; border-radius: 8px; background: #fff; overflow: hidden; margin: 10px 0; }
-  .bar div { height: 100%; width: 0; background: #f2c94c; transition: width 0.3s; }
-  .cands { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 12px 0; }
-  .cands button { padding: 10px; background: #d6e8d6; height: 150px; }
-  .cands img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
-  .cands button:hover { background: #f2c94c; }
-  .err { color: #b3261e; white-space: pre-wrap; }
-</style>
-</head>
-<body>
-  <section class="step on" id="s-form">
-    <h1>New AI pet</h1>
-    <label>Photo</label>
-    <div class="photo"><img id="thumb" alt=""><button id="pick">Choose photo…</button></div>
-    <div class="hint">One clear photo with the whole animal in frame works best.</div>
-    <label for="species">What is it?</label>
-    <select id="species">
-      <option value="cat">Cat</option><option value="dog">Dog</option><option value="hamster">Hamster</option>
-      <option value="rabbit">Rabbit</option><option value="person">Person</option><option value="pet">Something else</option>
-    </select>
-    <label for="details">Describe it (optional, helps a lot)</label>
-    <input type="text" id="details" maxlength="200" placeholder="black cat, yellow green eyes, purple collar with a star tag">
-    <label for="name">Name</label>
-    <input type="text" id="name" maxlength="40" placeholder="Biscuit">
-    <label>Quality</label>
-    <div class="quality">
-      <label><input type="radio" name="q" value="high" checked><b>High</b><span id="q-high"></span></label>
-      <label><input type="radio" name="q" value="standard"><b>Standard</b><span id="q-standard"></span></label>
-    </div>
-    <div class="hint">High: you pick from 4 drawings, bigger and more detailed frames, every animation drawn twice and the best kept.</div>
-    <div class="row"><button id="cancel">Cancel</button><button id="go" class="primary" disabled>Draw my pet</button></div>
-  </section>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    />
+    <title>New AI pet</title>
+    <style>
+      body {
+        font:
+          14px 'Segoe UI',
+          system-ui,
+          sans-serif;
+        margin: 0;
+        padding: 20px 24px;
+        background: #fbf7ee;
+        color: #1e161e;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 14px;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin: 12px 0 4px;
+      }
+      input[type='text'],
+      select {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 8px;
+        border: 2px solid #1e161e;
+        border-radius: 8px;
+        font: inherit;
+        background: #fff;
+      }
+      button {
+        padding: 8px 16px;
+        border: 2px solid #1e161e;
+        border-radius: 8px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        background: #fff;
+      }
+      button.primary {
+        background: #f2c94c;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .photo {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .photo img {
+        width: 72px;
+        height: 72px;
+        object-fit: cover;
+        border-radius: 8px;
+        border: 2px solid #1e161e;
+        display: none;
+      }
+      .quality {
+        display: flex;
+        gap: 8px;
+      }
+      .quality label {
+        flex: 1;
+        margin: 0;
+        font-weight: 400;
+        border: 2px solid #1e161e;
+        border-radius: 8px;
+        padding: 8px;
+        cursor: pointer;
+        background: #fff;
+      }
+      .quality input {
+        margin-right: 6px;
+      }
+      .quality b {
+        display: block;
+      }
+      .hint {
+        font-size: 12px;
+        color: #5b5260;
+        margin-top: 4px;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+        margin-top: 18px;
+      }
+      .step {
+        display: none;
+      }
+      .step.on {
+        display: block;
+      }
+      .bar {
+        height: 12px;
+        border: 2px solid #1e161e;
+        border-radius: 8px;
+        background: #fff;
+        overflow: hidden;
+        margin: 10px 0;
+      }
+      .bar div {
+        height: 100%;
+        width: 0;
+        background: #f2c94c;
+        transition: width 0.3s;
+      }
+      .cands {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+        margin: 12px 0;
+      }
+      .cands button {
+        padding: 10px;
+        background: #d6e8d6;
+        height: 150px;
+      }
+      .cands img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        image-rendering: pixelated;
+      }
+      .cands button:hover {
+        background: #f2c94c;
+      }
+      .err {
+        color: #b3261e;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <section class="step on" id="s-form">
+      <h1>New AI pet</h1>
+      <label>Photo</label>
+      <div class="photo"><img id="thumb" alt="" /><button id="pick">Choose photo…</button></div>
+      <div class="hint">One clear photo with the whole animal in frame works best.</div>
+      <label for="species">What is it?</label>
+      <select id="species">
+        <option value="cat">Cat</option>
+        <option value="dog">Dog</option>
+        <option value="hamster">Hamster</option>
+        <option value="rabbit">Rabbit</option>
+        <option value="person">Person</option>
+        <option value="pet">Something else</option>
+      </select>
+      <label for="details">Describe it (optional, helps a lot)</label>
+      <input type="text" id="details" maxlength="200" placeholder="black cat, yellow green eyes, purple collar with a star tag" />
+      <label for="name">Name</label>
+      <input type="text" id="name" maxlength="40" placeholder="Biscuit" />
+      <label>Quality</label>
+      <div class="quality">
+        <label><input type="radio" name="q" value="high" checked /><b>High</b><span id="q-high"></span></label>
+        <label><input type="radio" name="q" value="standard" /><b>Standard</b><span id="q-standard"></span></label>
+      </div>
+      <div class="hint">
+        High: you pick from 4 drawings, bigger and more detailed frames, every animation drawn twice and the best kept.
+      </div>
+      <div class="row"><button id="cancel">Cancel</button><button id="go" class="primary" disabled>Draw my pet</button></div>
+    </section>
 
-  <section class="step" id="s-work">
-    <h1 id="work-title">Drawing your pet…</h1>
-    <div id="work-label">getting ready…</div>
-    <div class="bar"><div id="bar"></div></div>
-    <div class="hint">This takes a few minutes. You can close this window; the pet appears on your desktop when it's done.</div>
-  </section>
+    <section class="step" id="s-work">
+      <h1 id="work-title">Drawing your pet…</h1>
+      <div id="work-label">getting ready…</div>
+      <div class="bar"><div id="bar"></div></div>
+      <div class="hint">This takes a few minutes. You can close this window; the pet appears on your desktop when it's done.</div>
+    </section>
 
-  <section class="step" id="s-pick">
-    <h1>Which one looks most like your pet?</h1>
-    <div class="cands" id="cands"></div>
-    <div class="row"><button id="reroll">None of these, draw new ones</button></div>
-  </section>
+    <section class="step" id="s-pick">
+      <h1>Which one looks most like your pet?</h1>
+      <div class="cands" id="cands"></div>
+      <div class="row"><button id="reroll">None of these, draw new ones</button></div>
+    </section>
 
-  <section class="step" id="s-done">
-    <h1 id="done-title">Ta-da!</h1>
-    <div id="done-text">Your new pet is on your desktop.</div>
-    <div class="row"><button id="close" class="primary">Close</button></div>
-  </section>
-  <script src="newpet.js"></script>
-</body>
+    <section class="step" id="s-done">
+      <h1 id="done-title">Ta-da!</h1>
+      <div id="done-text">Your new pet is on your desktop.</div>
+      <div class="row"><button id="close" class="primary">Close</button></div>
+    </section>
+    <script src="newpet.js"></script>
+  </body>
 </html>
