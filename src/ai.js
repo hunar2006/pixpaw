@@ -12,46 +12,21 @@ const G = require('./generator');
 
 const PALETTE = 20, DS = 4, INPUT_MAX = 448;
 
+// The animation rows, quality levels and prompts live in ai/rows.json, shared with ai/pixpaw_ai.py.
 // High spends more of the free daily allowance on each pet: you pick the base from 4, canvases are
 // 1.5x bigger, frames are 96px, and every row is drawn twice and the better one kept.
-const QUALITY = {
-  standard: { cell: 64, targetH: 52, candidates: 2, canvasScale: 1, minAttempts: 1, maxAttempts: 3 },
-  high: { cell: 96, targetH: 78, candidates: 4, canvasScale: 1.5, minAttempts: 2, maxAttempts: 3 },
-};
+const DATA = require('../ai/rows.json');
+const { quality: QUALITY, rows: ROWS } = DATA;
 const NEURONS_OUT_TILE = 26.05, NEURONS_IN_TILE = 5.37, FREE_NEURONS = 10000;
 const MAGENTA = [255, 0, 255];
+const LOOPING = new Set(DATA.looping);
+const FOUR_LEGGED = new Set(DATA.fourLegged);
 
-// name, frames, cols, rows, canvas w, canvas h, anchor, fps, frame descriptions
-const ROWS = [
-  ['idle', 4, 2, 2, 1024, 1024, 'bottom', 5, '1 standing relaxed; 2 chest slightly raised, breathing in; 3 standing with eyes closed in a blink; 4 chest slightly lowered, breathing out'],
-  ['walk', 4, 2, 2, 1024, 1024, 'bottom', 8, '1 front right leg and back left leg forward; 2 legs passing under the body; 3 front left leg and back right leg forward; 4 legs passing under the body, head bobbing slightly'],
-  ['sit', 2, 2, 1, 1024, 512, 'bottom', 2, '1 sitting upright on its haunches, tail around its paws; 2 same pose, head tilted slightly'],
-  ['sleep', 2, 2, 1, 1024, 512, 'bottom', 1.5, '1 curled up asleep, eyes closed; 2 same pose, body slightly expanded as it breathes, no letters or Z symbols'],
-  ['wave', 4, 2, 2, 1024, 1024, 'bottom', 6, '1 sitting, one front paw down; 2 paw raised to shoulder height; 3 paw raised high and tilted outward; 4 paw back at shoulder height'],
-  ['smile', 4, 2, 2, 1024, 1024, 'bottom', 6, '1 standing with a big happy smile and happy closed eyes; 2 crouching to hop; 3 small hop in the air; 4 landing, still smiling'],
-  ['cry', 4, 2, 2, 1024, 1024, 'bottom', 6, '1 sitting, ears down, teary eyes; 2 tears running down its cheeks; 3 head lowered, sobbing; 4 tears dripping, mouth wobbling'],
-  ['dragged', 2, 2, 1, 1024, 512, 'top', 4, '1 hanging by the scruff of its neck, legs dangling, body limp, nothing visible holding it; 2 same pose swung slightly, legs swaying'],
-  ['fall', 2, 2, 1, 1024, 512, 'center', 1, '1 falling with all four legs spread and ears up; 2 falling with legs flailing in another position, mouth open in surprise'],
-  ['play', 6, 3, 2, 1536, 1024, 'bottom', 10, '1 crouching low, eyeing a small red ball; 2 pouncing forward; 3 batting the ball with a front paw; 4 ball bouncing above its head; 5 catching the ball between its paws; 6 rolling onto its back holding the ball'],
-];
-const LOOPING = new Set(['idle', 'walk', 'sleep']);
-const FOUR_LEGGED = new Set(['cat', 'dog', 'hamster', 'rabbit', 'pet', 'puppy', 'kitten', 'fox', 'guinea pig']);
-
-const detailText = (details) => (details ? ` Details about this pet: ${details}.` : '');
-const promptBase = (species, details) =>
-  `Redraw the ${species} in image 1 as a brand new cute chibi pixel art desktop pet character.${detailText(details)} `
-  + 'Copy only who it is: fur or skin colors, patterns and markings, eye color, ear and face shape, and accessories such as a collar or tag. '
-  + 'Do not copy the photo\'s pose, posture, camera angle, crop, lighting or background. '
-  + 'New pose: sitting upright, three quarter view facing slightly right, head toward the viewer, big expressive eyes, small happy face, '
-  + 'full body with paws and tail visible, centered with a wide margin, filling about 60 percent of the image height. '
-  + 'Clean dark outline, flat shading, limited palette. Plain solid magenta (#FF00FF) background, no shadow, no ground, no text.';
-const promptRow = (species, details, cols, rows, n, frames) =>
-  `Image 1 is the reference pet sprite. Image 2 is a real photo of the same pet: use it only to check exact colors, `
-  + `markings and accessories; ignore its pose, angle, lighting and style.${detailText(details)} Draw a sprite sheet of this exact same ${species}: a grid of ${cols} columns by `
-  + `${rows} rows of equal square cells, ${n} frames in total, on a plain solid magenta (#FF00FF) background. `
-  + 'No borders, no grid lines, no text, no numbers. Each cell holds one full body frame, drawn at the same size '
-  + 'and the same position in every cell, filling about 70 percent of the cell height, three quarter view facing right, '
-  + `with the same colors, markings, proportions and pixel art style as image 1. Frames in reading order: ${frames}`;
+const fill = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (_, k) => String(vars[k]));
+const detailText = (details) => (details ? fill(DATA.prompts.details, { details }) : '');
+const promptBase = (species, details) => fill(DATA.prompts.base, { species, details: detailText(details) });
+const promptRow = (species, details, row, frames) =>
+  fill(DATA.prompts.row, { species, details: detailText(details), cols: row.cols, rows: row.rows, n: row.frames, frames });
 
 class RowError extends Error {}
 
@@ -285,7 +260,7 @@ function makeBase(img, cfg) {
 }
 
 function sliceRow(img, row) {
-  const [name, n, cols, rows] = row;
+  const { name, frames: n, cols, rows } = row;
   const rgba = keyOut(img);
   const cw = rgba.w / cols, ch = rgba.h / rows;
   const reg = regions(rgba);
@@ -312,7 +287,7 @@ function sliceRow(img, row) {
 }
 
 function cleanRow(frames, row, base, cfg) {
-  const [name, , , , , , anchor] = row;
+  const { name, anchor } = row;
   const C = cfg.cell, maxSize = C - 2 * Math.round(C / 32);
   const areas = frames.map(opaqueCount).sort((a, b) => a - b);
   let k = (cfg.targetH / base.h) * Math.sqrt(base.area / areas[areas.length >> 1]);
@@ -341,7 +316,7 @@ function cleanRow(frames, row, base, cfg) {
 }
 
 function canvasFor(row, cfg) {
-  let [, , , , w, h] = row;
+  const [w, h] = row.canvas;
   const k = Math.min(cfg.canvasScale, 1920 / w, 1920 / h);  // Cloudflare max side is 1920
   return [Math.round((w * k) / 16) * 16, Math.round((h * k) / 16) * 16];
 }
@@ -362,9 +337,7 @@ function estimate(quality = 'high') {
 
 function legWording(text, species) {
   if (FOUR_LEGGED.has(species)) return text;
-  return text.replace('front right leg and back left leg', 'right leg').replace('front left leg and back right leg', 'left leg')
-    .replace('all four legs', 'arms and legs').replace('by the scruff of its neck', 'by the back of its collar')
-    .replace(/front paw/g, 'hand').replace(/paw/g, 'hand');
+  return DATA.legWording.reduce((t, [from, to]) => t.replaceAll(from, to), text);
 }
 
 // ---------- model calls ----------
@@ -467,10 +440,10 @@ async function generateAi({
   const animations = {};
   for (let r = 0; r < ROWS.length; r++) {
     const row = ROWS[r];
-    const [rname, n, cols, rows, , , , fps, frames] = row;
+    const { name: rname, frames: n, cols, rows, fps } = row;
     const [w, h] = canvasFor(row, cfg);
     onProgress(done, total, rname);
-    const prompt = promptRow(species, details, cols, rows, n, legWording(frames, species));
+    const prompt = promptRow(species, details, row, legWording(row.describe, species));
     let best = null;
     for (let attempt = 0; attempt < cfg.maxAttempts; attempt++) {
       if (best && attempt >= cfg.minAttempts && !best.problems.length) break;
