@@ -62,7 +62,8 @@ function setPet(p) {
 }
 
 function layout() {
-  const cell = pet.cell, size = cell * settings.size;
+  // sizes are tuned for 64px pets; bigger frames (high quality, 96px) get the nearest whole number scale
+  const cell = pet.cell, size = cell * Math.max(1, Math.round((64 * settings.size) / cell));
   c.width = cell; c.height = cell;
   c.style.width = c.style.height = size + 'px';
   W = Math.max(size, 140);

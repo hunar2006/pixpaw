@@ -10,7 +10,15 @@ const fs = require('fs');
 const path = require('path');
 const G = require('./generator');
 
-const CELL = 64, TARGET_H = 52, MAX_SIZE = 62, PALETTE = 20, DS = 4, INPUT_MAX = 448;
+const PALETTE = 20, DS = 4, INPUT_MAX = 448;
+
+// High spends more of the free daily allowance on each pet: you pick the base from 4, canvases are
+// 1.5x bigger, frames are 96px, and every row is drawn twice and the better one kept.
+const QUALITY = {
+  standard: { cell: 64, targetH: 52, candidates: 2, canvasScale: 1, minAttempts: 1, maxAttempts: 3 },
+  high: { cell: 96, targetH: 78, candidates: 4, canvasScale: 1.5, minAttempts: 2, maxAttempts: 3 },
+};
+const NEURONS_OUT_TILE = 26.05, NEURONS_IN_TILE = 5.37, FREE_NEURONS = 10000;
 const MAGENTA = [255, 0, 255];
 
 // name, frames, cols, rows, canvas w, canvas h, anchor, fps, frame descriptions
@@ -29,13 +37,15 @@ const ROWS = [
 const LOOPING = new Set(['idle', 'walk', 'sleep']);
 const FOUR_LEGGED = new Set(['cat', 'dog', 'hamster', 'rabbit', 'pet', 'puppy', 'kitten', 'fox', 'guinea pig']);
 
-const promptBase = (species) =>
-  `Turn the ${species} in image 1 into a cute chibi pixel art desktop pet sprite. One full body character, `
+const detailText = (details) => (details ? ` Details about this pet: ${details}.` : '');
+const promptBase = (species, details) =>
+  `Turn the ${species} in image 1 into a cute chibi pixel art desktop pet sprite.${detailText(details)} One full body character, `
   + 'side view, facing right, standing, centered with a wide margin, filling about 60 percent of the image height. '
   + 'Keep its exact fur colors, markings, eye color and ear shape. Clean dark outline, flat shading, limited palette. '
   + 'Plain solid magenta (#FF00FF) background, no shadow, no ground, no text.';
-const promptRow = (species, cols, rows, n, frames) =>
-  `Image 1 is the reference pet. Draw a sprite sheet of this exact same ${species}: a grid of ${cols} columns by `
+const promptRow = (species, details, cols, rows, n, frames) =>
+  `Image 1 is the reference pet sprite. Image 2 is a real photo of the same pet: use it only for exact colors, `
+  + `markings and accessories, never for style.${detailText(details)} Draw a sprite sheet of this exact same ${species}: a grid of ${cols} columns by `
   + `${rows} rows of equal square cells, ${n} frames in total, on a plain solid magenta (#FF00FF) background. `
   + 'No borders, no grid lines, no text, no numbers. Each cell holds one full body frame, drawn at the same size '
   + 'and the same position in every cell, filling about 70 percent of the cell height, side view, facing right, '
@@ -221,8 +231,8 @@ function iou(a, b) {
 
 const alphaMask = (img) => { const m = new Uint8Array(img.w * img.h); for (let i = 0; i < m.length; i++) m[i] = img.d[i * 4 + 3] ? 1 : 0; return m; };
 
-function place(frame, anchor) {
-  const cell = G.blank(CELL, CELL);
+function place(frame, anchor, C) {
+  const cell = G.blank(C, C);
   let sx = 0, n = 0, minY = frame.h, maxY = 0, minX = frame.w, maxX = 0;
   for (let y = 0; y < frame.h; y++) for (let x = 0; x < frame.w; x++) {
     if (!frame.d[px(frame, x, y) + 3]) continue;
@@ -230,9 +240,10 @@ function place(frame, anchor) {
     if (y < minY) minY = y; if (y > maxY) maxY = y; if (x < minX) minX = x; if (x > maxX) maxX = x;
   }
   let ox, oy;
-  if (anchor === 'bottom') { ox = Math.round(32 - sx / n); oy = 62 - maxY; }
-  else if (anchor === 'top') { ox = Math.round(32 - sx / n); oy = 2 - minY; }
-  else { ox = Math.round(32 - (minX + maxX + 1) / 2); oy = Math.round(32 - (minY + maxY + 1) / 2); }
+  const mid = C / 2, pad = Math.round(C / 32);
+  if (anchor === 'bottom') { ox = Math.round(mid - sx / n); oy = C - pad - maxY; }
+  else if (anchor === 'top') { ox = Math.round(mid - sx / n); oy = pad - minY; }
+  else { ox = Math.round(mid - (minX + maxX + 1) / 2); oy = Math.round(mid - (minY + maxY + 1) / 2); }
   paste(cell, frame, ox, oy);
   return cell;
 }
@@ -253,13 +264,13 @@ function preparePhoto(file) {
   return G.fit(img, INPUT_MAX);  // Cloudflare: inputs under 512x512
 }
 
-function makeBase(img) {
+function makeBase(img, cfg) {
   let rgba = keyOut(img);
   const reg = regions(rgba);
   if (!reg.stats.length) throw new Error("The AI didn't draw a pet. Try again, or try another photo.");
   const biggest = reg.stats.reduce((a, b) => (b.size > a.size ? b : a));
   rgba = extract(rgba, reg, [biggest.id]);
-  const small = shrink(rgba, Math.round(rgba.w * (TARGET_H / rgba.h)), TARGET_H);
+  const small = shrink(rgba, Math.round(rgba.w * (cfg.targetH / rgba.h)), cfg.targetH);
   const side = Math.round(Math.max(rgba.w, rgba.h) * 1.4);
   const ref = solid(side, side, MAGENTA);
   paste(ref, rgba, (side - rgba.w) >> 1, (side - rgba.h) >> 1);
@@ -298,19 +309,22 @@ function sliceRow(img, row) {
   });
 }
 
-function cleanRow(frames, row, base) {
+function cleanRow(frames, row, base, cfg) {
   const [name, , , , , , anchor] = row;
+  const C = cfg.cell, maxSize = C - 2 * Math.round(C / 32);
   const areas = frames.map(opaqueCount).sort((a, b) => a - b);
-  let k = (TARGET_H / base.h) * Math.sqrt(base.area / areas[areas.length >> 1]);
-  k = Math.min(k, ...frames.map((f) => MAX_SIZE / Math.max(f.w, f.h)));
-  const problems = [], errs = [];
+  let k = (cfg.targetH / base.h) * Math.sqrt(base.area / areas[areas.length >> 1]);
+  k = Math.min(k, ...frames.map((f) => maxSize / Math.max(f.w, f.h)));
+  const problems = [], errs = [], likeness = [];
   const cells = frames.map((f) => {
     let small = shrink(f, Math.round(f.w * k), Math.round(f.h * k));
-    if (!opaqueCount(small)) { problems.push('frame vanished when shrunk'); return G.blank(CELL, CELL); }
+    if (!opaqueCount(small)) { problems.push('frame vanished when shrunk'); return G.blank(C, C); }
     errs.push(lockPalette(small, base.palette));
     const s = silhouette(small);
-    if (iou(s, base.silFlip) > iou(s, base.sil) + 0.1) small = flipH(small);
-    return place(small, anchor);
+    const same = iou(s, base.sil), mirrored = iou(s, base.silFlip);
+    if (mirrored > same + 0.1) small = flipH(small);
+    likeness.push(Math.max(same, mirrored));
+    return place(small, anchor, C);
   });
   if (LOOPING.has(name)) {
     for (let i = 0; i < cells.length; i++) {
@@ -319,7 +333,29 @@ function cleanRow(frames, row, base) {
   }
   const err = errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : 999;
   if (err > 40) problems.push(`colors drift from the base (error ${Math.round(err)})`);
-  return { cells, err, problems };
+  const like = likeness.length ? likeness.reduce((a, b) => a + b, 0) / likeness.length : 0;
+  // lower is better: problems dominate, then color drift, then how far the shape strays from the base
+  return { cells, err, problems, score: problems.length * 1000 + err + (1 - like) * 40 };
+}
+
+function canvasFor(row, cfg) {
+  let [, , , , w, h] = row;
+  const k = Math.min(cfg.canvasScale, 1920 / w, 1920 / h);  // Cloudflare max side is 1920
+  return [Math.round((w * k) / 16) * 16, Math.round((h * k) / 16) * 16];
+}
+
+const outTiles = (w, h) => Math.ceil(w / 512) * Math.ceil(h / 512);
+
+// rough neuron cost of one pet, typical case (about half the extra retries happen)
+function estimate(quality = 'high') {
+  const cfg = QUALITY[quality];
+  let n = cfg.candidates * (outTiles(1024, 1024) * NEURONS_OUT_TILE + NEURONS_IN_TILE);
+  for (const row of ROWS) {
+    const [w, h] = canvasFor(row, cfg);
+    const attempts = cfg.minAttempts + (cfg.maxAttempts - cfg.minAttempts) * 0.25;
+    n += attempts * (outTiles(w, h) * NEURONS_OUT_TILE + 2 * NEURONS_IN_TILE);
+  }
+  return { neurons: Math.round(n), perDay: Math.max(1, Math.floor(FREE_NEURONS / n)) };
 }
 
 function legWording(text, species) {
@@ -394,42 +430,60 @@ function mock() {
 
 // ---------- main entry ----------
 
-async function generateAi({ photo, outDir, name, species = 'pet', creds, useMock = false, retries = 3, onProgress = () => {} }) {
+async function generateAi({
+  photo, outDir, name, species = 'pet', details = '', quality = 'high', creds, useMock = false,
+  onProgress = () => {}, pickBase = null,
+}) {
+  const cfg = QUALITY[quality] || QUALITY.high;
   const call = useMock ? mock() : cloudflare(creds);
   species = species.toLowerCase();
-  const seed = Math.floor(Math.random() * 2 ** 31);
+  details = String(details || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  let seed = Math.floor(Math.random() * 2 ** 31);
   const total = 1 + ROWS.length;
   let done = 0;
 
-  onProgress(done, total, 'base sprite');
+  // 1. base sprite: draw candidates, let the user pick (or take the first)
   const photoImg = preparePhoto(photo);
-  const baseImg = await call(promptBase(species), [photoImg], 1024, 1024, seed);
-  const base = makeBase(baseImg);
+  let base, baseImg;
+  for (let round = 0; ; round++) {
+    const cands = [];
+    for (let c = 0; c < cfg.candidates; c++) {
+      onProgress(done, total, `drawing ideas (${c + 1}/${cfg.candidates})`);
+      cands.push(await call(promptBase(species, details), [photoImg], 1024, 1024, seed + c + round * 100));
+    }
+    const usable = cands.map((img) => { try { return { img, base: makeBase(img, cfg) }; } catch { return null; } }).filter(Boolean);
+    if (!usable.length) throw new Error("The AI didn't draw a usable pet. Try again, or try a clearer photo.");
+    const choice = pickBase ? await pickBase(usable.map((u) => u.base.small), round) : 0;
+    if (choice >= 0 && choice < usable.length) { ({ img: baseImg, base } = usable[choice]); break; }
+    if (round >= 1) { ({ img: baseImg, base } = usable[0]); break; }  // one reroll max
+  }
   done++;
 
-  const sheet = G.blank(6 * CELL, ROWS.length * CELL);
+  // 2. one row per call, base sprite + photo as references; keep the best attempt
+  const C = cfg.cell;
+  const sheet = G.blank(6 * C, ROWS.length * C);
   const animations = {};
   for (let r = 0; r < ROWS.length; r++) {
     const row = ROWS[r];
-    const [rname, n, cols, rows, w, h, , fps, frames] = row;
+    const [rname, n, cols, rows, , , , fps, frames] = row;
+    const [w, h] = canvasFor(row, cfg);
     onProgress(done, total, rname);
-    const prompt = promptRow(species, cols, rows, n, legWording(frames, species));
+    const prompt = promptRow(species, details, cols, rows, n, legWording(frames, species));
     let best = null;
-    for (let attempt = 0; attempt < retries; attempt++) {
+    for (let attempt = 0; attempt < cfg.maxAttempts; attempt++) {
+      if (best && attempt >= cfg.minAttempts && !best.problems.length) break;
       let result;
       try {
-        const img = await call(prompt, [base.ref], w, h, seed + 1000 * (r + 1) + attempt, { name: rname, n, cols, rows });
-        result = cleanRow(sliceRow(img, row), row, base);
+        const img = await call(prompt, [base.ref, photoImg], w, h, seed + 1000 * (r + 1) + attempt, { name: rname, n, cols, rows });
+        result = cleanRow(sliceRow(img, row), row, base, cfg);
       } catch (e) {
         if (e instanceof RowError) continue;   // bad grid: redraw
         throw e;                               // network, key, quota: stop
       }
-      const score = result.problems.length * 1000 + result.err;
-      if (!best || score < best.score) best = { score, ...result };
-      if (!result.problems.length) break;
+      if (!best || result.score < best.score) best = result;
     }
-    if (!best) throw new Error(`The AI couldn't draw a usable "${rname}" animation after ${retries} tries. Try again (each try is different).`);
-    best.cells.forEach((cell, i) => paste(sheet, cell, i * CELL, r * CELL));
+    if (!best) throw new Error(`The AI couldn't draw a usable "${rname}" animation. Try again (each try is different).`);
+    best.cells.forEach((cell, i) => paste(sheet, cell, i * C, r * C));
     animations[rname] = { row: r, frames: n, fps };
     done++;
   }
@@ -438,24 +492,29 @@ async function generateAi({ photo, outDir, name, species = 'pet', creds, useMock
   G.writePng(sheet, path.join(outDir, 'sheet.png'));
   G.writePng(base.small, path.join(outDir, 'sprite.png'));
   G.writePng(baseImg, path.join(outDir, 'base.png'));
-  const manifest = { format: 'pixpaw-pet/1', name, cell: CELL, facing: 'right', generator: `flux.2-klein-4b ${useMock ? '(mock)' : 'cloudflare'}`, seed, animations };
+  const manifest = {
+    format: 'pixpaw-pet/1', name, cell: C, facing: 'right',
+    generator: `flux.2-klein-4b ${useMock ? 'mock' : 'cloudflare'} ${quality}`, seed, animations,
+  };
   fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   onProgress(total, total, 'done');
   return manifest;
 }
 
-module.exports = { generateAi, ROWS };
+module.exports = { generateAi, estimate, ROWS, QUALITY };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
   const flag = (f) => { const i = args.indexOf(f); return i >= 0 ? args.splice(i, 2)[1] : null; };
   const useMock = args.includes('--mock') && args.splice(args.indexOf('--mock'), 1);
   const species = flag('--species') || 'pet';
+  const quality = flag('--quality') || 'high';
+  const details = flag('--details') || '';
   const [photo, outDir] = args;
   if (!photo || !outDir) { console.log('usage: node src/ai.js photo.jpg outDir [--species cat] [--mock]'); process.exit(1); }
   const creds = { accountId: process.env.CF_ACCOUNT_ID, token: process.env.CF_API_TOKEN };
   if (!useMock && (!creds.accountId || !creds.token)) { console.log('set CF_ACCOUNT_ID and CF_API_TOKEN, or pass --mock'); process.exit(1); }
-  generateAi({ photo, outDir, name: path.basename(outDir), species, creds, useMock: !!useMock, onProgress: (d, t, l) => console.log(`PROGRESS ${d}/${t} ${l}`) })
+  generateAi({ photo, outDir, name: path.basename(outDir), species, quality, details, creds, useMock: !!useMock, onProgress: (d, t, l) => console.log(`PROGRESS ${d}/${t} ${l}`) })
     .then(() => console.log('pet pack written to', outDir))
     .catch((e) => { console.error(e.message); process.exit(1); });
 }

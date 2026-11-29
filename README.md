@@ -89,9 +89,15 @@ biscuit/
 
 1. Right click the pet → **AI settings → Set up Cloudflare key…**
 2. Follow the 3 steps in that window (free account, copy Account ID, create a Workers AI token) and paste them in
-3. Right click → **New AI pet from photo…**, pick a photo, pick the animal, wait about a minute
+3. Right click → **New AI pet from photo…**: choose a photo, say what animal it is, optionally describe it ("black cat, yellow green eyes, purple collar with a star tag"), and pick a quality
+4. Pick your favorite of the base drawings, then wait a few minutes
 
-The free tier covers about 5 pets a day (resets 00:00 UTC). Your photo is sent to Cloudflare. The token is stored encrypted with your OS keychain.
+| Quality | What it does | Free pets a day |
+|---|---|---|
+| **High** (default) | Pick from 4 base drawings, 1.5x bigger canvases, 96px frames, every animation drawn twice and the best kept | about 1 to 2 |
+| Standard | Pick from 2 drawings, 64px frames, one try per animation unless it fails | about 5 |
+
+Both use your photo as a second reference for every animation so colors, eyes and accessories stay true. The free tier resets 00:00 UTC. Your photo is sent to Cloudflare. The token is stored encrypted with your OS keychain.
 
 ### Free GPU: Google Colab
 

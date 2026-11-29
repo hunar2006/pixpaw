@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, screen, powerMonitor, Menu, Tray, dialog, n
 const fs = require('fs');
 const path = require('path');
 const { Worker } = require('worker_threads');
+const { estimate } = require('./ai');
 const { spawn } = require('child_process');
 
 const BUNDLED = path.join(__dirname, '..', 'assets', 'pets');
@@ -15,7 +16,7 @@ const DEFAULTS = {
   aiBackend: 'cloudflare', cfAccountId: '', cfToken: '', python: process.platform === 'win32' ? 'python' : 'python3',
 };
 
-let win, tray, settings, setupWin, aiBusy = false;
+let win, tray, settings, setupWin, newPetWin, aiJob = null, aiBusy = false;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -176,10 +177,72 @@ async function pickPhotoAndSpecies() {
   };
 }
 
+// the New AI pet window (Cloudflare): photo, species, details, quality, then pick a base drawing
+function openNewPet() {
+  if (newPetWin && !newPetWin.isDestroyed()) return newPetWin.focus();
+  newPetWin = new BrowserWindow({
+    width: 480, height: 640, resizable: false, minimizable: false, maximizable: false,
+    title: 'New AI pet', autoHideMenuBar: true, backgroundColor: '#fbf7ee',
+    webPreferences: { preload: path.join(__dirname, 'newpet-preload.js') },
+  });
+  newPetWin.loadFile(path.join(__dirname, 'newpet.html'));
+}
+const toNewPet = (channel, v) => { if (newPetWin && !newPetWin.isDestroyed()) newPetWin.webContents.send(`np-${channel}`, v); };
+
+ipcMain.handle('np-estimates', () => ({ high: estimate('high'), standard: estimate('standard') }));
+ipcMain.handle('np-pick-photo', async () => {
+  const r = await dialog.showOpenDialog(newPetWin, {
+    title: 'Pick one clear photo of your pet',
+    filters: [{ name: 'Photos', extensions: ['jpg', 'jpeg', 'png'] }],
+    properties: ['openFile'],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const file = r.filePaths[0];
+  const thumb = nativeImage.createFromPath(file).resize({ width: 160 }).toDataURL();
+  return { path: file, thumb, name: path.basename(file, path.extname(file)).replace(/[_-]+/g, ' ').slice(0, 40) };
+});
+ipcMain.on('np-start', (_e, opts) => {
+  if (aiBusy) return toNewPet('error', 'Already drawing a pet. Wait for it to finish.');
+  const fake = !!process.env.PIXPAW_SELFTEST_FAKE_AI;  // dev only
+  const creds = cfCreds();
+  if (!creds && !fake) return toNewPet('error', 'Set up your Cloudflare key first: right click the pet → AI settings → Set up Cloudflare key.');
+  const id = freeId(slug(opts.name)), dir = path.join(petsDir(), id);
+  aiBusy = true;
+  if (settings.hidden) setHidden(false);
+  const status = (text) => win.webContents.send('say', { text, secs: 900 });
+  status('drawing...');
+  const worker = new Worker(path.join(__dirname, 'ai-worker.js'), {
+    workerData: { photo: opts.photo, outDir: dir, name: opts.name, species: opts.species, details: opts.details, quality: opts.quality, creds, interactive: true, useMock: fake },
+  });
+  aiJob = worker;
+  const end = () => { aiBusy = false; aiJob = null; };
+  worker.on('message', (m) => {
+    if (m.type === 'progress') {
+      toNewPet('progress', m);
+      status(m.done === m.total ? 'almost done...' : `${m.label} (${m.done}/${m.total})`);
+    } else if (m.type === 'pick') {
+      if (newPetWin && !newPetWin.isDestroyed()) {
+        toNewPet('pick', m); status('pick your favorite!');
+        if (fake) setTimeout(() => newPetWin.webContents.executeJavaScript("document.querySelector('#cands button:nth-child(2)').click()"), 8000);
+      }
+      else worker.postMessage({ index: 0 });  // window closed: keep the first drawing
+    } else if (m.type === 'done') {
+      end(); setPet(id); win.webContents.send('say', 'ta-da!'); toNewPet('done');
+    } else if (m.type === 'error') {
+      end(); fs.rmSync(dir, { recursive: true, force: true }); win.webContents.send('say', 'oops'); toNewPet('error', m.message);
+      if (!newPetWin || newPetWin.isDestroyed()) dialog.showErrorBox('AI pet failed', m.message);
+    }
+  });
+  worker.once('error', (e) => { end(); toNewPet('error', e.message); });
+});
+ipcMain.on('np-picked', (_e, index) => { if (aiJob) aiJob.postMessage({ index }); });
+
 async function newAiPet() {
   if (aiBusy) return win.webContents.send('say', 'still drawing...');
-  const creds = settings.aiBackend === 'cloudflare' ? cfCreds() : null;
-  if (settings.aiBackend === 'cloudflare' && !creds) { win.webContents.send('say', 'set me up first!'); return openSetup(); }
+  if (settings.aiBackend === 'cloudflare') {
+    if (!cfCreds()) { win.webContents.send('say', 'set me up first!'); return openSetup(); }
+    return openNewPet();
+  }
   const job = await pickPhotoAndSpecies();
   if (!job) return;
   if (settings.hidden) setHidden(false);
@@ -193,19 +256,6 @@ async function newAiPet() {
     dialog.showErrorBox('AI pet failed', error);
   };
   status('getting ready to draw...');
-
-  if (settings.aiBackend === 'cloudflare') {
-    const worker = new Worker(path.join(__dirname, 'ai-worker.js'), {
-      workerData: { photo: job.file, outDir: job.dir, name: job.name, species: job.species, creds },
-    });
-    worker.on('message', (m) => {
-      if (m.type === 'progress') status(m.done === m.total ? 'almost done...' : `drawing ${m.label} (${m.done}/${m.total})`);
-      else if (m.type === 'done') finish(true);
-      else if (m.type === 'error') finish(false, m.message);
-    });
-    worker.once('error', (e) => finish(false, e.message));
-    return;
-  }
 
   let tail = '';
   const child = spawn(settings.python, [AI_SCRIPT, job.file, job.dir, '--species', job.species, '--name', job.name, '--backend', 'local'], { windowsHide: true });
@@ -333,10 +383,15 @@ app.whenReady().then(() => {
 // dev only: PIXPAW_SELFTEST_SETUP=1 opens the key window, PIXPAW_SELFTEST_MOCK=photo runs a mock AI pet
 function selfTest() {
   if (process.env.PIXPAW_SELFTEST_SETUP) openSetup();
+  if (process.env.PIXPAW_SELFTEST_NEWPET) {
+    openNewPet();
+    newPetWin.webContents.once('did-finish-load', () => setTimeout(() => newPetWin.webContents.executeJavaScript(
+      `document.getElementById('go').disabled = false; photo = ${JSON.stringify(process.env.PIXPAW_SELFTEST_NEWPET)}; document.getElementById('go').click();`), 4000));
+  }
   const photo = process.env.PIXPAW_SELFTEST_MOCK;
   if (!photo) return;
   const id = freeId('selftest'), dir = path.join(petsDir(), id);
-  const worker = new Worker(path.join(__dirname, 'ai-worker.js'), { workerData: { photo, outDir: dir, name: 'Selftest', species: 'cat', useMock: true } });
+  const worker = new Worker(path.join(__dirname, 'ai-worker.js'), { workerData: { photo, outDir: dir, name: 'Selftest', species: 'cat', quality: process.env.PIXPAW_SELFTEST_QUALITY || 'high', useMock: true } });
   worker.on('message', (m) => {
     if (m.type === 'progress') { console.log(`SELFTEST progress ${m.done}/${m.total} ${m.label}`); win.webContents.send('say', { text: `drawing ${m.label} (${m.done}/${m.total})`, secs: 60 }); }
     if (m.type === 'done') { setPet(id); console.log('SELFTEST done, pet =', settings.pet); }
