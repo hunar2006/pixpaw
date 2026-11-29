@@ -103,8 +103,15 @@ class LocalBackend:
     """
 
     def __init__(self, low_memory=None, dtype="auto"):
-        import torch
-        from diffusers import Flux2KleinPipeline
+        try:
+            import torch
+            from diffusers import Flux2KleinPipeline
+        except ImportError as e:
+            sys.exit(
+                f"The GPU packages aren't installed for this Python ({sys.executable}): {e.name} is missing.\n\n"
+                "Run this once in PowerShell from the pixpaw folder, then try again:\n"
+                "    powershell -ExecutionPolicy Bypass -File ai\\setup-gpu.ps1"
+            )
         self.torch = torch
         if not torch.cuda.is_available():
             sys.exit("No NVIDIA GPU found. Use --backend cloudflare, or run this in Google Colab with a GPU runtime.")
