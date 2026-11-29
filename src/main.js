@@ -79,7 +79,9 @@ app.whenReady().then(() => {
   store.load();
   createPetWindow();
   menu.refreshTray();
-  screen.on('display-metrics-changed', () => petWindow().webContents.send('work-area', screen.getPrimaryDisplay().workArea));
+  // floor and walls come from the display the pet is on; a removed display moves it to one that's left
+  const sendWorkArea = () => petWindow().webContents.send('work-area', screen.getDisplayMatching(petWindow().getBounds()).workArea);
+  for (const e of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(e, sendWorkArea);
 });
 
 app.on('second-instance', () => setHidden(false));
