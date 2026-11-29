@@ -4,125 +4,13 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { PNG } = require('pngjs');
-const jpeg = require('jpeg-js');
+const { blank, decode, writePng, fit, hasTransparency, bbox, cropTo, outline, medianCut, lockPalette, OUTLINE } = require('./image');
 
 const CELL = 64;      // frame size in the sheet
 const PIX = 44;       // max sprite size inside a frame (outline included)
 const COLORS = 20;    // palette size
-const OUTLINE = [30, 22, 30];
-
-// ---------- image io ----------
-
-function decode(file) {
-  return decodeBuffer(fs.readFileSync(file));
-}
-
-function decodeBuffer(buf) {
-  if (buf[0] === 0x89 && buf[1] === 0x50) {
-    const p = PNG.sync.read(buf);
-    return { w: p.width, h: p.height, d: new Uint8Array(p.data) };
-  }
-  if (buf[0] === 0xff && buf[1] === 0xd8) {
-    const j = jpeg.decode(buf, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 2048 });
-    return orient({ w: j.width, h: j.height, d: j.data }, exifOrientation(buf));
-  }
-  throw new Error('Please use a PNG or JPG photo.');
-}
-
-function encodePng(img) {
-  const p = new PNG({ width: img.w, height: img.h });
-  p.data = Buffer.from(img.d);
-  return PNG.sync.write(p);
-}
-
-function writePng(img, file) {
-  fs.writeFileSync(file, encodePng(img));
-}
-
-const blank = (w, h) => ({ w, h, d: new Uint8Array(w * h * 4) });
-
-// phone photos store rotation in EXIF; apply it so the pet isn't sideways
-function exifOrientation(buf) {
-  let i = 2;
-  while (i < buf.length - 10) {
-    if (buf[i] !== 0xff) return 1;
-    const marker = buf[i + 1];
-    const len = buf.readUInt16BE(i + 2);
-    if (marker === 0xe1 && buf.toString('ascii', i + 4, i + 8) === 'Exif') {
-      const t = i + 10;
-      const le = buf.toString('ascii', t, t + 2) === 'II';
-      const r16 = (o) => (le ? buf.readUInt16LE(o) : buf.readUInt16BE(o));
-      const r32 = (o) => (le ? buf.readUInt32LE(o) : buf.readUInt32BE(o));
-      const ifd = t + r32(t + 4);
-      const n = r16(ifd);
-      for (let k = 0; k < n; k++) {
-        const e = ifd + 2 + k * 12;
-        if (r16(e) === 0x0112) return r16(e + 8);
-      }
-      return 1;
-    }
-    if (marker === 0xda) return 1;
-    i += 2 + len;
-  }
-  return 1;
-}
-
-function orient(img, o) {
-  if (!o || o === 1 || o > 8) return img;
-  const { w, h, d } = img;
-  const W = o >= 5 ? h : w, H = o >= 5 ? w : h;
-  const out = blank(W, H);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let nx = x, ny = y;
-    switch (o) {
-      case 2: nx = w - 1 - x; break;
-      case 3: nx = w - 1 - x; ny = h - 1 - y; break;
-      case 4: ny = h - 1 - y; break;
-      case 5: nx = y; ny = x; break;
-      case 6: nx = h - 1 - y; ny = x; break;
-      case 7: nx = h - 1 - y; ny = w - 1 - x; break;
-      case 8: nx = y; ny = w - 1 - x; break;
-    }
-    const s = (y * w + x) * 4, t = (ny * W + nx) * 4;
-    out.d[t] = d[s]; out.d[t + 1] = d[s + 1]; out.d[t + 2] = d[s + 2]; out.d[t + 3] = d[s + 3];
-  }
-  return out;
-}
-
-// area average downscale, alpha weighted
-function downscale(img, W, H) {
-  const { w, h, d } = img;
-  const out = blank(W, H);
-  for (let Y = 0; Y < H; Y++) {
-    const y0 = Math.floor((Y * h) / H), y1 = Math.max(y0 + 1, Math.floor(((Y + 1) * h) / H));
-    for (let X = 0; X < W; X++) {
-      const x0 = Math.floor((X * w) / W), x1 = Math.max(x0 + 1, Math.floor(((X + 1) * w) / W));
-      let r = 0, g = 0, b = 0, a = 0, n = 0;
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-        const i = (y * w + x) * 4, al = d[i + 3];
-        r += d[i] * al; g += d[i + 1] * al; b += d[i + 2] * al; a += al; n++;
-      }
-      const o = (Y * W + X) * 4;
-      if (a > 0) { out.d[o] = r / a; out.d[o + 1] = g / a; out.d[o + 2] = b / a; }
-      out.d[o + 3] = a / n;
-    }
-  }
-  return out;
-}
-
-function fit(img, max) {
-  const k = Math.min(1, max / Math.max(img.w, img.h));
-  return k < 1 ? downscale(img, Math.max(1, Math.round(img.w * k)), Math.max(1, Math.round(img.h * k))) : img;
-}
 
 // ---------- background removal ----------
-
-function hasTransparency(img) {
-  let n = 0;
-  for (let i = 3; i < img.d.length; i += 4) if (img.d[i] < 128) n++;
-  return n > img.w * img.h * 0.05;
-}
 
 // Uses rembg (pip install "rembg[cpu]") when it's installed: best quality, still local.
 // Tries the rembg command, then python itself (pip's Scripts folder often isn't on PATH on Windows).
@@ -222,19 +110,9 @@ function keepLargestBlob(img) {
 // ---------- pixel art ----------
 
 function crop(img) {
-  let x0 = img.w, y0 = img.h, x1 = -1, y1 = -1;
-  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
-    if (img.d[(y * img.w + x) * 4 + 3] >= 128) {
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-    }
-  }
-  if (x1 < 0) throw new Error("Couldn't find the pet in that photo. Try one with a plainer background.");
-  const out = blank(x1 - x0 + 1, y1 - y0 + 1);
-  for (let y = 0; y < out.h; y++) for (let x = 0; x < out.w; x++) {
-    const s = ((y + y0) * img.w + x + x0) * 4, t = (y * out.w + x) * 4;
-    for (let k = 0; k < 4; k++) out.d[t + k] = img.d[s + k];
-  }
-  return out;
+  const b = bbox(img, 128);
+  if (!b) throw new Error("Couldn't find the pet in that photo. Try one with a plainer background.");
+  return cropTo(img, b);
 }
 
 function punch(img) { // lift dark pets, saturation + contrast, and hard alpha
@@ -259,51 +137,7 @@ function punch(img) { // lift dark pets, saturation + contrast, and hard alpha
 }
 
 function quantize(img, k) {
-  const px = [];
-  for (let i = 0; i < img.d.length; i += 4) if (img.d[i + 3]) px.push([img.d[i], img.d[i + 1], img.d[i + 2]]);
-  if (!px.length) return;
-  const boxes = [px];
-  while (boxes.length < k) {
-    let bi = -1, best = 0, ch = 0;
-    boxes.forEach((b, i) => {
-      if (b.length < 2) return;
-      for (let c = 0; c < 3; c++) {
-        let mn = 255, mx = 0;
-        for (const p of b) { if (p[c] < mn) mn = p[c]; if (p[c] > mx) mx = p[c]; }
-        if (mx - mn > best) { best = mx - mn; bi = i; ch = c; }
-      }
-    });
-    if (bi < 0) break;
-    const b = boxes[bi].sort((p, q) => p[ch] - q[ch]);
-    boxes.splice(bi, 1, b.slice(0, b.length >> 1), b.slice(b.length >> 1));
-  }
-  const pal = boxes.map((b) => [0, 1, 2].map((c) => Math.round(b.reduce((s, p) => s + p[c], 0) / b.length)));
-  for (let i = 0; i < img.d.length; i += 4) {
-    if (!img.d[i + 3]) continue;
-    let bd = Infinity, bc = pal[0];
-    for (const c of pal) {
-      const dd = (c[0] - img.d[i]) ** 2 + (c[1] - img.d[i + 1]) ** 2 + (c[2] - img.d[i + 2]) ** 2;
-      if (dd < bd) { bd = dd; bc = c; }
-    }
-    img.d[i] = bc[0]; img.d[i + 1] = bc[1]; img.d[i + 2] = bc[2];
-  }
-}
-
-function outline(img) {
-  const out = blank(img.w + 2, img.h + 2);
-  const at = (x, y) => x >= 0 && y >= 0 && x < img.w && y < img.h && img.d[(y * img.w + x) * 4 + 3] > 0;
-  for (let y = 0; y < out.h; y++) for (let x = 0; x < out.w; x++) {
-    const t = (y * out.w + x) * 4;
-    if (at(x - 1, y - 1)) {
-      const s = ((y - 1) * img.w + x - 1) * 4;
-      for (let k = 0; k < 4; k++) out.d[t + k] = img.d[s + k];
-      continue;
-    }
-    let edge = false;
-    for (let dy = -1; dy <= 1 && !edge; dy++) for (let dx = -1; dx <= 1; dx++) if (at(x - 1 + dx, y - 1 + dy)) { edge = true; break; }
-    if (edge) { out.d[t] = OUTLINE[0]; out.d[t + 1] = OUTLINE[1]; out.d[t + 2] = OUTLINE[2]; out.d[t + 3] = 255; }
-  }
-  return out;
+  lockPalette(img, medianCut(img, k));
 }
 
 function photoToSprite(file) {
@@ -391,6 +225,5 @@ function generate(photo, outDir, name) {
 }
 
 module.exports = {
-  generate, buildPet, photoToSprite, decode, decodeBuffer, encodePng, writePng,
-  downscale, fit, crop, blank, hasTransparency, tryRembg, CELL, PIX,
+  generate, buildPet, photoToSprite, tryRembg, CELL, PIX,
 };

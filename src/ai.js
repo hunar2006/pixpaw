@@ -8,7 +8,11 @@
 //   node src/ai.js photo.jpg outDir --species cat [--mock]      (CF_ACCOUNT_ID / CF_API_TOKEN for real runs)
 const fs = require('fs');
 const path = require('path');
-const G = require('./generator');
+const { tryRembg } = require('./generator');
+const {
+  px, blank, solid, decode, decodeBuffer, encodePng, writePng, downscale, fit, nearest,
+  hasTransparency, hardAlpha, opaqueCount, bbox, cropTo, paste, flipH, medianCut, lockPalette,
+} = require('./image');
 
 const PALETTE = 20, DS = 4, INPUT_MAX = 448;
 
@@ -30,66 +34,9 @@ const promptRow = (species, details, row, frames) =>
 
 class RowError extends Error {}
 
-// ---------- small image helpers ({w, h, d: RGBA Uint8Array}) ----------
+// ---------- cleanup helpers (images from ./image.js) ----------
 
-const px = (img, x, y) => (y * img.w + x) * 4;
-
-function solid(w, h, rgb) {
-  const img = G.blank(w, h);
-  for (let i = 0; i < img.d.length; i += 4) img.d.set([rgb[0], rgb[1], rgb[2], 255], i);
-  return img;
-}
-
-function paste(dst, src, ox, oy) {
-  for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) {
-    const X = x + ox, Y = y + oy;
-    if (X < 0 || Y < 0 || X >= dst.w || Y >= dst.h) continue;
-    const s = px(src, x, y);
-    if (src.d[s + 3] < 128) continue;
-    const t = px(dst, X, Y);
-    dst.d[t] = src.d[s]; dst.d[t + 1] = src.d[s + 1]; dst.d[t + 2] = src.d[s + 2]; dst.d[t + 3] = 255;
-  }
-}
-
-function nearest(img, W, H) {
-  const out = G.blank(W, H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const s = px(img, Math.min(img.w - 1, Math.floor((x * img.w) / W)), Math.min(img.h - 1, Math.floor((y * img.h) / H)));
-    out.d.set(img.d.subarray(s, s + 4), (y * W + x) * 4);
-  }
-  return out;
-}
-
-function hardAlpha(img) {
-  for (let i = 3; i < img.d.length; i += 4) img.d[i] = img.d[i] >= 128 ? 255 : 0;
-  return img;
-}
-
-function shrink(img, W, H) { return hardAlpha(G.downscale(img, Math.max(1, W), Math.max(1, H))); }
-
-function flipH(img) {
-  const out = G.blank(img.w, img.h);
-  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
-    out.d.set(img.d.subarray(px(img, x, y), px(img, x, y) + 4), px(out, img.w - 1 - x, y));
-  }
-  return out;
-}
-
-function bbox(img) {
-  let x0 = img.w, y0 = img.h, x1 = -1, y1 = -1;
-  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
-    if (img.d[px(img, x, y) + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  }
-  return x1 < 0 ? null : [x0, y0, x1 + 1, y1 + 1];
-}
-
-function cropTo(img, [x0, y0, x1, y1]) {
-  const out = G.blank(x1 - x0, y1 - y0);
-  for (let y = 0; y < out.h; y++) out.d.set(img.d.subarray(px(img, x0, y + y0), px(img, x1, y + y0)), y * out.w * 4);
-  return out;
-}
-
-const opaqueCount = (img) => { let n = 0; for (let i = 3; i < img.d.length; i += 4) if (img.d[i]) n++; return n; };
+function shrink(img, W, H) { return hardAlpha(downscale(img, Math.max(1, W), Math.max(1, H))); }
 
 // clear the background: median of the four 16px corners, anything within RGB distance tol goes
 function keyOut(img, tol = 60) {
@@ -141,7 +88,7 @@ function regions(img) {
 function extract(img, reg, ids, box) {
   const keep = new Set(ids);
   const [bx0, by0, bx1, by1] = box || [0, 0, img.w, img.h];
-  const out = G.blank(bx1 - bx0, by1 - by0);
+  const out = blank(bx1 - bx0, by1 - by0);
   for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) {
     const s = px(img, x, y);
     if (!img.d[s + 3] || !keep.has(reg.lab[((y / DS) | 0) * reg.w + ((x / DS) | 0)])) continue;
@@ -150,43 +97,6 @@ function extract(img, reg, ids, box) {
   const b = bbox(out);
   if (!b) throw new RowError('empty frame');
   return cropTo(out, b);
-}
-
-function medianCut(img, k) {
-  const all = [];
-  for (let i = 0; i < img.d.length; i += 4) if (img.d[i + 3]) all.push([img.d[i], img.d[i + 1], img.d[i + 2]]);
-  const boxes = [all];
-  while (boxes.length < k) {
-    let bi = -1, best = 0, ch = 0;
-    boxes.forEach((b, i) => {
-      if (b.length < 2) return;
-      for (let c = 0; c < 3; c++) {
-        let mn = 255, mx = 0;
-        for (const p of b) { if (p[c] < mn) mn = p[c]; if (p[c] > mx) mx = p[c]; }
-        if (mx - mn > best) { best = mx - mn; bi = i; ch = c; }
-      }
-    });
-    if (bi < 0) break;
-    const b = boxes[bi].sort((p, q) => p[ch] - q[ch]);
-    boxes.splice(bi, 1, b.slice(0, b.length >> 1), b.slice(b.length >> 1));
-  }
-  return boxes.filter((b) => b.length).map((b) => [0, 1, 2].map((c) => Math.round(b.reduce((s, p) => s + p[c], 0) / b.length)));
-}
-
-// snap to the base palette; returns mean color error before snapping
-function lockPalette(img, pal) {
-  let err = 0, n = 0;
-  for (let i = 0; i < img.d.length; i += 4) {
-    if (!img.d[i + 3]) continue;
-    let bd = Infinity, bc = pal[0];
-    for (const c of pal) {
-      const d = (c[0] - img.d[i]) ** 2 + (c[1] - img.d[i + 1]) ** 2 + (c[2] - img.d[i + 2]) ** 2;
-      if (d < bd) { bd = d; bc = c; }
-    }
-    img.d[i] = bc[0]; img.d[i + 1] = bc[1]; img.d[i + 2] = bc[2];
-    err += Math.sqrt(bd); n++;
-  }
-  return n ? err / n : 0;
 }
 
 function silhouette(img, size = 32) {
@@ -209,7 +119,7 @@ function iou(a, b) {
 const alphaMask = (img) => { const m = new Uint8Array(img.w * img.h); for (let i = 0; i < m.length; i++) m[i] = img.d[i * 4 + 3] ? 1 : 0; return m; };
 
 function place(frame, anchor, C) {
-  const cell = G.blank(C, C);
+  const cell = blank(C, C);
   let sx = 0, n = 0, minY = frame.h, maxY = 0, minX = frame.w, maxX = 0;
   for (let y = 0; y < frame.h; y++) for (let x = 0; x < frame.w; x++) {
     if (!frame.d[px(frame, x, y) + 3]) continue;
@@ -228,9 +138,9 @@ function place(frame, anchor, C) {
 // ---------- pipeline ----------
 
 function preparePhoto(file) {
-  let img = G.fit(G.decode(file), 1024);
-  if (!G.hasTransparency(img)) img = G.tryRembg(img) || img;   // optional, local: rembg if installed
-  if (G.hasTransparency(img)) {
+  let img = fit(decode(file), 1024);
+  if (!hasTransparency(img)) img = tryRembg(img) || img;   // optional, local: rembg if installed
+  if (hasTransparency(img)) {
     const b = bbox(hardAlpha(img));
     if (b) img = cropTo(img, b);
     const side = Math.round(Math.max(img.w, img.h) * 1.25);
@@ -238,7 +148,7 @@ function preparePhoto(file) {
     paste(sq, img, (side - img.w) >> 1, (side - img.h) >> 1);
     img = sq;
   }
-  return G.fit(img, INPUT_MAX);  // Cloudflare: inputs under 512x512
+  return fit(img, INPUT_MAX);  // Cloudflare: inputs under 512x512
 }
 
 function makeBase(img, cfg) {
@@ -255,7 +165,7 @@ function makeBase(img, cfg) {
     h: rgba.h, area: opaqueCount(rgba), small,
     palette: medianCut(small, PALETTE),
     sil: silhouette(small), silFlip: silhouette(flipH(small)),
-    ref: G.fit(ref, INPUT_MAX),
+    ref: fit(ref, INPUT_MAX),
   };
 }
 
@@ -295,7 +205,7 @@ function cleanRow(frames, row, base, cfg) {
   const problems = [], errs = [], likeness = [];
   const cells = frames.map((f) => {
     let small = shrink(f, Math.round(f.w * k), Math.round(f.h * k));
-    if (!opaqueCount(small)) { problems.push('frame vanished when shrunk'); return G.blank(C, C); }
+    if (!opaqueCount(small)) { problems.push('frame vanished when shrunk'); return blank(C, C); }
     errs.push(lockPalette(small, base.palette));
     const s = silhouette(small);
     const same = iou(s, base.sil), mirrored = iou(s, base.silFlip);
@@ -356,14 +266,14 @@ function cloudflare(creds) {
     form.append('width', String(w));
     form.append('height', String(h));
     form.append('seed', String(seed));
-    refs.forEach((r, i) => form.append(`input_image_${i}`, new Blob([G.encodePng(r)], { type: 'image/png' }), `ref${i}.png`));
+    refs.forEach((r, i) => form.append(`input_image_${i}`, new Blob([encodePng(r)], { type: 'image/png' }), `ref${i}.png`));
     let res;
     try {
       res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${creds.token}` }, body: form });
     } catch (e) {
       throw new Error(`Couldn't reach Cloudflare (${e.message}). Check your internet connection.`);
     }
-    if ((res.headers.get('content-type') || '').startsWith('image/')) return G.decodeBuffer(Buffer.from(await res.arrayBuffer()));
+    if ((res.headers.get('content-type') || '').startsWith('image/')) return decodeBuffer(Buffer.from(await res.arrayBuffer()));
     const text = await res.text();
     let body;
     try { body = JSON.parse(text); } catch { throw new Error(`Cloudflare returned HTTP ${res.status}: ${text.slice(0, 200)}`); }
@@ -375,7 +285,7 @@ function cloudflare(creds) {
     }
     const b64 = (body.result && body.result.image) || body.image || findBase64(body);
     if (!b64) throw new Error(`Couldn't find an image in Cloudflare's reply: ${text.slice(0, 200)}`);
-    return G.decodeBuffer(Buffer.from(b64.replace(/^data:[^,]+,/, ''), 'base64'));
+    return decodeBuffer(Buffer.from(b64.replace(/^data:[^,]+,/, ''), 'base64'));
   };
 }
 
@@ -436,7 +346,7 @@ async function generateAi({
 
   // 2. one row per call, base sprite + photo as references; keep the best attempt
   const C = cfg.cell;
-  const sheet = G.blank(6 * C, ROWS.length * C);
+  const sheet = blank(6 * C, ROWS.length * C);
   const animations = {};
   for (let r = 0; r < ROWS.length; r++) {
     const row = ROWS[r];
@@ -464,9 +374,9 @@ async function generateAi({
   }
 
   fs.mkdirSync(outDir, { recursive: true });
-  G.writePng(sheet, path.join(outDir, 'sheet.png'));
-  G.writePng(base.small, path.join(outDir, 'sprite.png'));
-  G.writePng(baseImg, path.join(outDir, 'base.png'));
+  writePng(sheet, path.join(outDir, 'sheet.png'));
+  writePng(base.small, path.join(outDir, 'sprite.png'));
+  writePng(baseImg, path.join(outDir, 'base.png'));
   const manifest = {
     format: 'pixpaw-pet/1', name, cell: C, facing: 'right',
     generator: `flux.2-klein-4b ${useMock ? 'mock' : 'cloudflare'} ${quality}`, seed, animations,

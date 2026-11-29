@@ -1,6 +1,6 @@
 const { workerData, parentPort } = require('worker_threads');
 const { generateAi } = require('./ai');
-const { encodePng } = require('./generator');
+const { encodePng } = require('./image');
 
 // ask the main process (and the user) which base drawing to keep; -1 means draw new ones
 const pickBase = (images, round) => new Promise((resolve) => {
