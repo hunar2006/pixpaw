@@ -1,0 +1,252 @@
+// Pet behavior: a small state machine that moves the window around the work area.
+const BUBBLE_H = 36;
+const NAP_AFTER = 300; // seconds without mouse/keyboard input
+const SAY = {
+  random: ['hi!', 'hehe', ':3', '<3', 'pet me', 'snack?', '!!'],
+  wave: ['hi!', 'hello!', 'o/'],
+  smile: ['hehe', '<3', ':3'],
+  cry: ['waah', ';_;', 'mean!'],
+};
+
+const c = document.getElementById('c');
+const ctx = c.getContext('2d', { willReadFrequently: true });
+const bubble = document.getElementById('bubble');
+
+let pet, sheet, settings, area, W = 200, H = 230;
+let x = 0, y = 0, vy = 0, dir = 1;
+let state = 'idle', timer = 2, anim = 'idle', animT = 0, fixedFrame = null;
+let drag = null, ignoring = true, bubbleT = 0, idleSecs = 0, idleCheck = 0, zT = 0, zN = 0;
+let lastPos = '';
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const floorY = () => area.y + area.height - H;
+const clampX = () => { x = Math.min(Math.max(x, area.x), area.x + area.width - W); };
+
+// ---------- setup ----------
+
+async function start() {
+  const init = await api.init();
+  settings = init.settings;
+  area = init.workArea;
+  await setPet(init.pet);
+  x = area.x + Math.random() * (area.width - W);
+  y = floorY();
+
+  api.on('settings', (s) => {
+    const resized = s.size !== settings.size;
+    settings = s;
+    if (resized) layout();
+    if (!s.roam && state === 'walk') setState('idle', 2);
+  });
+  api.on('pet', (p) => setPet(p));
+  api.on('say', (t) => say(t, 2.5));
+  api.on('work-area', (a) => { area = a; clampX(); });
+
+  setupBattery();
+  let last = performance.now();
+  const loop = (now) => {
+    tick(Math.min(0.05, (now - last) / 1000));
+    last = now;
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+function setPet(p) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { pet = p.manifest; sheet = img; layout(); resolve(); };
+    img.src = p.sheet;
+  });
+}
+
+function layout() {
+  const cell = pet.cell, size = cell * settings.size;
+  c.width = cell; c.height = cell;
+  c.style.width = c.style.height = size + 'px';
+  W = Math.max(size, 140);
+  H = size + BUBBLE_H;
+  c.style.left = (W - size) / 2 + 'px';
+  api.resize(W, H);
+  if (area) { clampX(); if (['idle', 'walk', 'sit', 'sleep', 'play', 'react'].includes(state)) y = floorY(); }
+}
+
+// ---------- behavior ----------
+
+function play(name) { if (anim !== name) { anim = name; animT = 0; } }
+function setState(s, t = 0) { state = s; timer = t; fixedFrame = null; }
+
+function pickNext() {
+  const r = Math.random();
+  if (settings.roam && r < 0.55) { dir = Math.random() < 0.5 ? -1 : 1; setState('walk', rand(3, 9)); }
+  else if (r < 0.75) setState('sit', rand(4, 10));
+  else if (r < 0.85) setState('play', rand(1.5, 3));
+  else setState('idle', rand(3, 6));
+  if (Math.random() < 0.08) say(pick(SAY.random));
+}
+
+function react() {
+  if (state === 'sleep') { say('!?'); sound('pick'); setState('idle', 2); return; }
+  const r = pick(['wave', 'smile', 'cry']);
+  const a = pet.animations[r];
+  play(r);
+  setState('react', a ? (a.frames / a.fps) * 2 : 1.5);
+  say(pick(SAY[r]));
+  sound(r);
+}
+
+function tick(dt) {
+  if (!pet) return;
+
+  idleCheck += dt;
+  if (idleCheck > 1) { idleCheck = 0; api.idle().then((v) => { idleSecs = v; }); }
+  if (['idle', 'walk', 'sit', 'play'].includes(state) && idleSecs > NAP_AFTER) setState('sleep');
+  else if (state === 'sleep' && idleSecs < 2) { setState('idle', 2); say('*yawn*'); }
+
+  timer -= dt;
+  switch (state) {
+    case 'idle': play('idle'); y = floorY(); if (timer <= 0) pickNext(); break;
+    case 'sit': play('sit'); y = floorY(); if (timer <= 0) pickNext(); break;
+    case 'play': play('play'); y = floorY(); if (timer <= 0) setState('idle', rand(2, 4)); break;
+    case 'walk':
+      play('walk');
+      x += 60 * dir * dt;
+      if (x <= area.x) dir = 1;
+      if (x >= area.x + area.width - W) dir = -1;
+      clampX();
+      y = floorY();
+      if (timer <= 0) setState('idle', rand(2, 5));
+      break;
+    case 'sleep':
+      play('sleep'); y = floorY();
+      zT += dt;
+      if (zT > 1.5) { zT = 0; zN = (zN % 3) + 1; say('z'.repeat(zN), 1.3); }
+      break;
+    case 'react': y = floorY(); if (timer <= 0) setState('idle', rand(1, 3)); break;
+    case 'drag': play('dragged'); break;
+    case 'fall':
+      play('fall'); fixedFrame = 0;
+      vy += 1800 * dt; y += vy * dt;
+      if (y >= floorY()) { y = floorY(); vy = 0; setState('land', 0.25); fixedFrame = 1; sound('land'); }
+      break;
+    case 'land': play('fall'); fixedFrame = 1; if (timer <= 0) setState('idle', rand(1, 3)); break;
+  }
+
+  if (bubbleT > 0 && (bubbleT -= dt) <= 0) bubble.style.display = 'none';
+  draw(dt);
+
+  const pos = `${Math.round(x)},${Math.round(y)}`;
+  if (pos !== lastPos) { lastPos = pos; api.move(x, y); }
+}
+
+function draw(dt) {
+  const a = pet.animations[anim] || pet.animations.idle;
+  animT += dt;
+  const f = fixedFrame ?? Math.floor(animT * a.fps) % a.frames;
+  const cell = pet.cell;
+  // sheets face right; flip when walking left (manifest can say facing: "left")
+  const flip = (pet.facing === 'left' ? -dir : dir) < 0;
+  ctx.clearRect(0, 0, cell, cell);
+  ctx.save();
+  if (flip) { ctx.translate(cell, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(sheet, f * cell, a.row * cell, cell, cell, 0, 0, cell, cell);
+  ctx.restore();
+}
+
+function say(text, secs = 1.6) {
+  bubble.textContent = text;
+  bubble.style.display = 'block';
+  bubbleT = secs;
+}
+
+// ---------- mouse: clicks pass through everything except the pet's pixels ----------
+
+function onPet(cx, cy) {
+  const r = c.getBoundingClientRect();
+  if (cx < r.left || cy < r.top || cx >= r.right || cy >= r.bottom) return false;
+  const px = Math.floor(((cx - r.left) / r.width) * c.width);
+  const py = Math.floor(((cy - r.top) / r.height) * c.height);
+  return ctx.getImageData(px, py, 1, 1).data[3] > 0;
+}
+
+function setIgnore(v) { if (v !== ignoring) { ignoring = v; api.ignore(v); } }
+
+window.addEventListener('mousemove', (e) => { if (!drag) setIgnore(!onPet(e.clientX, e.clientY)); });
+document.addEventListener('mouseleave', () => { if (!drag) setIgnore(true); });
+
+c.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  c.setPointerCapture(e.pointerId);
+  drag = { ox: e.screenX - x, oy: e.screenY - y, sx: e.screenX, sy: e.screenY, moved: false };
+});
+
+c.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (!drag.moved && Math.abs(e.screenX - drag.sx) + Math.abs(e.screenY - drag.sy) > 4) {
+    drag.moved = true;
+    setState('drag');
+    sound('pick');
+  }
+  if (drag.moved) { x = e.screenX - drag.ox; y = e.screenY - drag.oy; }
+});
+
+c.addEventListener('pointerup', async () => {
+  const d = drag;
+  drag = null;
+  if (!d) return;
+  if (!d.moved) return react();
+  area = await api.workArea(x + W / 2, y + H);
+  clampX();
+  vy = 0;
+  setState('fall');
+});
+
+c.addEventListener('contextmenu', (e) => { e.preventDefault(); api.menu(); });
+
+// ---------- sounds: tiny synth chirps, no audio files ----------
+
+let actx;
+function sound(kind) {
+  if (!settings.sound) return;
+  try {
+    actx = actx || new AudioContext();
+    const notes = { wave: [660, 880], smile: [784, 988, 1175], cry: [520, 390], pick: [900], land: [180], warn: [440, 330, 440] }[kind] || [800];
+    notes.forEach((freq, i) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      const t = actx.currentTime + i * 0.08;
+      o.type = 'square';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.035, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g).connect(actx.destination);
+      o.start(t);
+      o.stop(t + 0.13);
+    });
+  } catch { /* no audio device */ }
+}
+
+// ---------- low battery warning ----------
+
+async function setupBattery() {
+  if (!navigator.getBattery) return;
+  try {
+    const b = await navigator.getBattery();
+    let warned = false;
+    const check = () => {
+      if (!b.charging && b.level <= 0.2) {
+        if (!warned) {
+          warned = true;
+          say(`battery ${Math.round(b.level * 100)}%!`, 4);
+          sound('warn');
+          if (!['drag', 'fall'].includes(state)) { play('cry'); setState('react', 3); }
+        }
+      } else if (b.charging || b.level > 0.25) warned = false;
+    };
+    b.addEventListener('levelchange', check);
+    b.addEventListener('chargingchange', check);
+    check();
+  } catch { /* no battery */ }
+}
+
+start();
