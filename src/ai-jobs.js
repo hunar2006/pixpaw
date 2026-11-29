@@ -111,10 +111,11 @@ async function newAiPet() {
     if (!cfCreds()) { say('set me up first!'); return openSetup(); }
     return openNewPet();
   }
-  const job = await pickPhotoAndSpecies();
+  aiBusy = true;  // claim it before the dialogs, or a second click while they're open starts a second run
+  let job = null;
+  try { job = await pickPhotoAndSpecies(); } finally { if (!job) aiBusy = false; }
   if (!job) return;
   if (settings.hidden) setHidden(false);
-  aiBusy = true;
   const status = (text) => say({ text, secs: 900 });
   let finished = false;
   const finish = (ok, error) => {
