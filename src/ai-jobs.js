@@ -116,7 +116,10 @@ async function newAiPet() {
   if (settings.hidden) setHidden(false);
   aiBusy = true;
   const status = (text) => say({ text, secs: 900 });
+  let finished = false;
   const finish = (ok, error) => {
+    if (finished) return;  // a failed spawn fires both 'error' and 'close'
+    finished = true;
     aiBusy = false;
     if (ok) { setPet(job.id); say('ta-da!'); return; }
     say('oops');
@@ -136,7 +139,8 @@ async function newAiPet() {
   });
   child.stderr.on('data', (d) => { tail = (tail + d).slice(-1500); });
   child.on('error', (e) => finish(false, `Couldn't run "${settings.python}": ${e.message}\n\nThe local GPU option needs Python 3.10+ and the packages in ai/requirements.txt.`));
-  child.on('close', (code) => { if (code !== null) finish(code === 0, tail.trim() || `exit code ${code}`); });
+  // killed (out of memory, task manager): no exit code, only a signal
+  child.on('close', (code, signal) => finish(code === 0, signal ? `The drawing was stopped (${signal}).\n\n${tail.trim()}`.trim() : tail.trim() || `exit code ${code}`));
 }
 
 module.exports = { init, newAiPet };
