@@ -10,7 +10,6 @@ const userDir = () => app.getPath('userData');
 const petsDir = () => path.join(userDir(), 'pets');
 const settingsFile = () => path.join(userDir(), 'settings.json');
 const AI_SCRIPT = path.join(__dirname, '..', 'ai', 'pixpaw_ai.py');
-const SPECIES = ['Cat', 'Dog', 'Hamster', 'Rabbit', 'Person', 'Other'];
 const DEFAULTS = {
   pet: 'kitten', size: 3, roam: true, sound: true, hidden: false,
   aiBackend: 'cloudflare', cfAccountId: '', cfToken: '', python: process.platform === 'win32' ? 'python' : 'python3',
@@ -157,26 +156,6 @@ ipcMain.handle('cf-save', (_e, accountId, token) => {
   return { ok: true };
 });
 
-async function pickPhotoAndSpecies() {
-  const r = await dialog.showOpenDialog({
-    title: 'Pick one clear photo of your pet',
-    filters: [{ name: 'Photos', extensions: ['jpg', 'jpeg', 'png'] }],
-    properties: ['openFile'],
-  });
-  if (r.canceled || !r.filePaths[0]) return null;
-  const pick = await dialog.showMessageBox({
-    message: "What's in the photo?", buttons: [...SPECIES, 'Cancel'], cancelId: SPECIES.length, noLink: true,
-  });
-  if (pick.response === SPECIES.length) return null;
-  const file = r.filePaths[0];
-  const name = path.basename(file, path.extname(file));
-  const id = freeId(slug(name));
-  return {
-    file, name, id, dir: path.join(petsDir(), id),
-    species: pick.response === SPECIES.length - 1 ? 'pet' : SPECIES[pick.response].toLowerCase(),
-  };
-}
-
 // the New AI pet window (Cloudflare): photo, species, details, quality, then pick a base drawing
 function openNewPet() {
   if (newPetWin && !newPetWin.isDestroyed()) return newPetWin.focus();
@@ -189,7 +168,45 @@ function openNewPet() {
 }
 const toNewPet = (channel, v) => { if (newPetWin && !newPetWin.isDestroyed()) newPetWin.webContents.send(`np-${channel}`, v); };
 
-ipcMain.handle('np-estimates', () => ({ high: estimate('high'), standard: estimate('standard') }));
+ipcMain.handle('np-estimates', () => ({ backend: settings.aiBackend, high: estimate('high'), standard: estimate('standard') }));
+
+// the GPU setup script (ai/setup-gpu.ps1) makes a .venv in the app folder; use it when it's there
+function pythonCmd() {
+  const venv = process.platform === 'win32'
+    ? path.join(__dirname, '..', '.venv', 'Scripts', 'python.exe')
+    : path.join(__dirname, '..', '.venv', 'bin', 'python');
+  return fs.existsSync(venv) ? venv : settings.python;
+}
+
+// local GPU job: same window, progress parsed from the script's PROGRESS lines (no base picker)
+function startLocalJob(opts, id, dir, status, end) {
+  let tail = '';
+  const py = pythonCmd();
+  const child = spawn(py, [AI_SCRIPT, opts.photo, dir, '--species', opts.species, '--name', opts.name,
+    '--details', opts.details || '', '--quality', opts.quality, '--backend', 'local'], { windowsHide: true });
+  const fail = (msg) => {
+    end(); fs.rmSync(dir, { recursive: true, force: true }); win.webContents.send('say', 'oops'); toNewPet('error', msg);
+    if (!newPetWin || newPetWin.isDestroyed()) dialog.showErrorBox('AI pet failed', msg);
+  };
+  child.stdout.on('data', (d) => {
+    for (const line of d.toString().split(/\r?\n/)) {
+      const m = line.match(/^PROGRESS (\d+)\/(\d+) (.*)/);
+      if (m) {
+        const p = { done: +m[1], total: +m[2], label: m[1] === m[2] ? 'almost done...' : m[3] };
+        toNewPet('progress', p); status(`${p.label} (${p.done}/${p.total})`);
+      } else if (line.trim()) {
+        tail = (tail + '\n' + line).slice(-1500);
+        if (/loading|downloads|GPU:/.test(line)) toNewPet('progress', { done: 0, total: 11, label: line.trim() });
+      }
+    }
+  });
+  child.stderr.on('data', (d) => { tail = (tail + d).slice(-1500); });
+  child.on('error', (e) => fail(`Couldn't run Python (${py}): ${e.message}\n\nRun ai\\setup-gpu.ps1 once to set up your GPU.`));
+  child.on('close', (code) => {
+    if (code === 0) { end(); setPet(id); win.webContents.send('say', 'ta-da!'); toNewPet('done'); }
+    else if (code !== null) fail(tail.trim() || `exit code ${code}`);
+  });
+}
 ipcMain.handle('np-pick-photo', async () => {
   const r = await dialog.showOpenDialog(newPetWin, {
     title: 'Pick one clear photo of your pet',
@@ -204,13 +221,15 @@ ipcMain.handle('np-pick-photo', async () => {
 ipcMain.on('np-start', (_e, opts) => {
   if (aiBusy) return toNewPet('error', 'Already drawing a pet. Wait for it to finish.');
   const fake = !!process.env.PIXPAW_SELFTEST_FAKE_AI;  // dev only
+  const local = settings.aiBackend === 'local' && !fake;
   const creds = cfCreds();
-  if (!creds && !fake) return toNewPet('error', 'Set up your Cloudflare key first: right click the pet → AI settings → Set up Cloudflare key.');
+  if (!local && !creds && !fake) return toNewPet('error', 'Set up your Cloudflare key first: right click the pet → AI settings → Set up Cloudflare key.');
   const id = freeId(slug(opts.name)), dir = path.join(petsDir(), id);
   aiBusy = true;
   if (settings.hidden) setHidden(false);
   const status = (text) => win.webContents.send('say', { text, secs: 900 });
   status('drawing...');
+  if (local) return startLocalJob(opts, id, dir, status, () => { aiBusy = false; aiJob = null; });
   const worker = new Worker(path.join(__dirname, 'ai-worker.js'), {
     workerData: { photo: opts.photo, outDir: dir, name: opts.name, species: opts.species, details: opts.details, quality: opts.quality, creds, interactive: true, useMock: fake },
   });
@@ -239,36 +258,8 @@ ipcMain.on('np-picked', (_e, index) => { if (aiJob) aiJob.postMessage({ index })
 
 async function newAiPet() {
   if (aiBusy) return win.webContents.send('say', 'still drawing...');
-  if (settings.aiBackend === 'cloudflare') {
-    if (!cfCreds()) { win.webContents.send('say', 'set me up first!'); return openSetup(); }
-    return openNewPet();
-  }
-  const job = await pickPhotoAndSpecies();
-  if (!job) return;
-  if (settings.hidden) setHidden(false);
-  aiBusy = true;
-  const status = (text) => win.webContents.send('say', { text, secs: 900 });
-  const finish = (ok, error) => {
-    aiBusy = false;
-    if (ok) { setPet(job.id); win.webContents.send('say', 'ta-da!'); return; }
-    win.webContents.send('say', 'oops');
-    fs.rmSync(job.dir, { recursive: true, force: true });
-    dialog.showErrorBox('AI pet failed', error);
-  };
-  status('getting ready to draw...');
-
-  let tail = '';
-  const child = spawn(settings.python, [AI_SCRIPT, job.file, job.dir, '--species', job.species, '--name', job.name, '--backend', 'local'], { windowsHide: true });
-  child.stdout.on('data', (d) => {
-    for (const line of d.toString().split(/\r?\n/)) {
-      const m = line.match(/^PROGRESS (\d+)\/(\d+) (.*)/);
-      if (m) status(m[1] === m[2] ? 'almost done...' : `drawing ${m[3]} (${m[1]}/${m[2]})`);
-      else if (line.trim()) tail = (tail + '\n' + line).slice(-1500);
-    }
-  });
-  child.stderr.on('data', (d) => { tail = (tail + d).slice(-1500); });
-  child.on('error', (e) => finish(false, `Couldn't run "${settings.python}": ${e.message}\n\nThe local GPU option needs Python 3.10+ and the packages in ai/requirements.txt.`));
-  child.on('close', (code) => { if (code !== null) finish(code === 0, tail.trim() || `exit code ${code}`); });
+  if (settings.aiBackend === 'cloudflare' && !cfCreds()) { win.webContents.send('say', 'set me up first!'); return openSetup(); }
+  openNewPet();
 }
 
 async function importPack() {
@@ -307,7 +298,7 @@ function menuTemplate() {
       { label: 'Set up Cloudflare key…', click: openSetup },
       { type: 'separator' },
       { label: 'Draw with Cloudflare (no setup beyond the key)', type: 'radio', checked: settings.aiBackend === 'cloudflare', click: () => update({ aiBackend: 'cloudflare' }) },
-      { label: 'Draw with my GPU (needs Python)', type: 'radio', checked: settings.aiBackend === 'local', click: () => update({ aiBackend: 'local' }) },
+      { label: 'Draw with my NVIDIA GPU (run ai\\setup-gpu.ps1 once)', type: 'radio', checked: settings.aiBackend === 'local', click: () => update({ aiBackend: 'local' }) },
     ] },
     { label: 'Pets', submenu: Object.entries(pets).map(([id, p]) => ({ label: p.name, type: 'radio', checked: id === settings.pet, click: () => setPet(id) })) },
     { label: 'Import pet pack…', click: importPack },

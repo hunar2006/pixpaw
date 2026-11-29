@@ -28,9 +28,14 @@ from collections import deque
 import numpy as np
 from PIL import Image, ImageOps
 
-CELL = 64
-TARGET_H = 52      # base pet height in the 64px cell
+CELL = 64          # frame size; set from --quality in main()
+TARGET_H = 52      # base pet height in the cell
 MAX_SIZE = 62      # no frame may pass this
+QUALITY = {
+    # high: 1.5x canvases, 96px frames, every row drawn at least twice and the best kept
+    "standard": dict(cell=64, target_h=52, canvas_scale=1.0, min_attempts=1),
+    "high": dict(cell=96, target_h=78, canvas_scale=1.5, min_attempts=2),
+}
 PALETTE = 20
 MAGENTA = (255, 0, 255)
 LABEL_DS = 4       # connected components are found at 1/4 resolution for speed
@@ -62,7 +67,7 @@ LOOPING = {"idle", "walk", "sleep"}
 FOUR_LEGGED = {"cat", "dog", "hamster", "rabbit", "fox", "guinea pig", "pet", "puppy", "kitten"}
 
 PROMPT_BASE = (
-    "Redraw the {species} in image 1 as a brand new cute chibi pixel art desktop pet character. "
+    "Redraw the {species} in image 1 as a brand new cute chibi pixel art desktop pet character.{details} "
     "Copy only who it is: fur or skin colors, patterns and markings, eye color, ear and face shape, and accessories such as a collar or tag. "
     "Do not copy the photo's pose, posture, camera angle, crop, lighting or background. "
     "New pose: sitting upright, three quarter view facing slightly right, head toward the viewer, big expressive eyes, small happy face, "
@@ -70,11 +75,13 @@ PROMPT_BASE = (
     "Clean dark outline, flat shading, limited palette. Plain solid magenta (#FF00FF) background, no shadow, no ground, no text."
 )
 PROMPT_ROW = (
-    "Image 1 is the reference pet. Draw a sprite sheet of this exact same {species}: a grid of {cols} columns by "
-    "{rows} rows of equal square cells, {n} frames in total, on a plain solid magenta (#FF00FF) background. "
-    "No borders, no grid lines, no text, no numbers. Each cell holds one full body frame, drawn at the same size "
-    "and the same position in every cell, filling about 70 percent of the cell height, three quarter view facing right, "
-    "with the same colors, markings, proportions and pixel art style as image 1. Frames in reading order: {frames}"
+    "Image 1 is the reference pet sprite. Image 2 is a real photo of the same pet: use it only to check exact colors, "
+    "markings and accessories; ignore its pose, angle, lighting and style.{details} Draw a sprite sheet of this exact "
+    "same {species}: a grid of {cols} columns by {rows} rows of equal square cells, {n} frames in total, on a plain solid "
+    "magenta (#FF00FF) background. No borders, no grid lines, no text, no numbers. Each cell holds one full body frame, "
+    "drawn at the same size and the same position in every cell, filling about 70 percent of the cell height, three "
+    "quarter view facing right, with the same colors, markings, proportions and pixel art style as image 1. "
+    "Frames in reading order: {frames}"
 )
 
 
@@ -106,9 +113,13 @@ class LocalBackend:
         if dtype == "auto":  # older cards (T4, 20 series) have no native bfloat16
             dtype = "bf16" if (props.major, props.minor) >= (8, 0) else "fp16"
         self.dtype = torch.bfloat16 if dtype == "bf16" else torch.float16
+        # 20GB+: everything on the GPU. 12 to 20GB (e.g. RTX 5070 Ti, 4080): full quality, each half of the model
+        # moves onto the GPU only while it runs. Under 12GB, or --low-memory: 4/8 bit quantized, about 7GB.
         if low_memory is None:
-            low_memory = vram < 16
-        log(f"GPU: {props.name}, {vram:.0f}GB, {dtype}, {'low memory (quantized)' if low_memory else 'full precision'}")
+            low_memory = vram < 11.5
+        offload = not low_memory and vram < 20
+        mode = "low memory (quantized)" if low_memory else "full quality, offload" if offload else "full quality"
+        log(f"GPU: {props.name}, {vram:.0f}GB, {dtype}, {mode}")
         log("loading FLUX.2 klein 4B (first run downloads about 16GB)...")
         if low_memory:
             from transformers import Qwen3ForCausalLM, BitsAndBytesConfig as TextQuant
@@ -122,7 +133,10 @@ class LocalBackend:
             self.pipe = Flux2KleinPipeline.from_pretrained(REPO, text_encoder=text_encoder, transformer=transformer, torch_dtype=self.dtype)
         else:
             self.pipe = Flux2KleinPipeline.from_pretrained(REPO, torch_dtype=self.dtype)
-        self.pipe.to("cuda")
+        if offload:
+            self.pipe.enable_model_cpu_offload()
+        else:
+            self.pipe.to("cuda")
 
     def __call__(self, prompt, refs, w, h, seed, meta=None):
         gen = self.torch.Generator("cuda").manual_seed(seed)
@@ -312,12 +326,12 @@ def place(frame, anchor):
     ys, xs = np.nonzero(a)
     cx = xs.mean()
     if anchor == "bottom":
-        ox, oy = round(32 - cx), 62 - ys.max()
+        ox, oy = round(CELL / 2 - cx), CELL - CELL // 32 - ys.max()
     elif anchor == "top":
-        ox, oy = round(32 - cx), 2 - ys.min()
+        ox, oy = round(CELL / 2 - cx), CELL // 32 - ys.min()
     else:
-        ox = round(32 - (xs.min() + xs.max() + 1) / 2)
-        oy = round(32 - (ys.min() + ys.max() + 1) / 2)
+        ox = round(CELL / 2 - (xs.min() + xs.max() + 1) / 2)
+        oy = round(CELL / 2 - (ys.min() + ys.max() + 1) / 2)
     for y, x in zip(ys, xs):
         X, Y = x + ox, y + oy
         if 0 <= X < CELL and 0 <= Y < CELL:
@@ -462,11 +476,19 @@ def main():
     ap.add_argument("--base", help="use this base sprite image instead of drawing one")
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--retries", type=int, default=3)
+    ap.add_argument("--quality", choices=["high", "standard"], default="high")
+    ap.add_argument("--details", default="", help='optional description, e.g. "black cat, yellow green eyes, purple collar"')
     ap.add_argument("--low-memory", action=argparse.BooleanOptionalAction, default=None,
                     help="local: quantize to fit about 7GB of VRAM (default: on when the GPU has under 16GB)")
     ap.add_argument("--dtype", choices=["auto", "bf16", "fp16"], default="auto")
     args = ap.parse_args()
 
+    global CELL, TARGET_H, MAX_SIZE
+    cfg = QUALITY[args.quality]
+    CELL, TARGET_H = cfg["cell"], cfg["target_h"]
+    MAX_SIZE = CELL - 2 * (CELL // 32)
+    details = " ".join(args.details.split())[:200]
+    details_txt = f" Details about this pet: {details}." if details else ""
     os.makedirs(args.out, exist_ok=True)
     name = args.name or os.path.splitext(os.path.basename(args.photo))[0]
     species = args.species.strip().lower()
@@ -487,7 +509,7 @@ def main():
         cands = []
         for c in range(args.candidates):
             log(f"PROGRESS {done}/{total} base sprite")
-            cands.append(gen(PROMPT_BASE.format(species=species), [photo], 1024, 1024, seed + c))
+            cands.append(gen(PROMPT_BASE.format(species=species, details=details_txt), [photo], 1024, 1024, seed + c))
             done += 1
         if args.candidates > 1:
             for i, im in enumerate(cands):
@@ -496,6 +518,7 @@ def main():
             return
         base_img = cands[0]
     base = Base(base_img)
+    refs = [base.ref] + ([photo] if photo is not None else [])  # photo: second reference for colors and accessories
     base_img.save(os.path.join(args.out, "base.png"))
 
     # 2. one row per call, retry bad rows with new seeds
@@ -504,16 +527,20 @@ def main():
     four_legged = species in FOUR_LEGGED
     for r, row in enumerate(ROWS):
         rname, n, cols, rows, (w, h), anchor, fps, frames_txt = row
+        k = min(cfg["canvas_scale"], 1920 / w, 1920 / h)
+        w, h = round(w * k / 16) * 16, round(h * k / 16) * 16
         if not four_legged:
             frames_txt = frames_txt.replace("front right leg and back left leg", "right leg").replace(
                 "front left leg and back right leg", "left leg").replace("all four legs", "arms and legs").replace(
                 "by the scruff of its neck", "by the back of its collar").replace("front paw", "hand").replace("paw", "hand")
-        prompt = PROMPT_ROW.format(species=species, cols=cols, rows=rows, n=n, frames=frames_txt)
+        prompt = PROMPT_ROW.format(species=species, details=details_txt, cols=cols, rows=rows, n=n, frames=frames_txt)
         log(f"PROGRESS {done}/{total} {rname}")
         best = None
-        for attempt in range(args.retries):
+        for attempt in range(max(args.retries, cfg["min_attempts"])):
+            if best is not None and attempt >= cfg["min_attempts"] and not best[2]:
+                break
             try:
-                img = gen(prompt, [base.ref], w, h, seed + 1000 * (r + 1) + attempt,
+                img = gen(prompt, refs, w, h, seed + 1000 * (r + 1) + attempt,
                           meta={"name": rname, "n": n, "cols": cols, "rows": rows})
                 cells, err, problems = clean_row(slice_row(img, row), row, base)
             except ValueError as e:
@@ -522,9 +549,8 @@ def main():
             score = (len(problems), err)
             if best is None or score < best[0]:
                 best = (score, cells, problems)
-            if not problems:
-                break
-            log(f"  {rname} attempt {attempt + 1}: {'; '.join(problems)}")
+            if problems:
+                log(f"  {rname} attempt {attempt + 1}: {'; '.join(problems)}")
         if best is None:
             sys.exit(f"Couldn't get a usable {rname} row after {args.retries} tries. Try again with another --seed.")
         if best[2]:

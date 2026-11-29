@@ -103,12 +103,23 @@ Both use your photo as a second reference for every animation so colors, eyes an
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hunar2006/pixpaw/blob/main/colab/pixpaw_colab.ipynb) Set the runtime to T4 GPU, press play, upload a photo, and a pet pack zip downloads in about 10 minutes. Unzip it and use **Import pet pack…**
 
-### Your own NVIDIA GPU
+### Your own NVIDIA GPU (free, unlimited, offline)
 
-```bash
-pip install -r ai/requirements.txt     # install PyTorch with CUDA first
+One time setup, from the pixpaw folder (installs Python packages into `.venv` and downloads the model, about 20GB in total):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ai\setup-gpu.ps1
 ```
-Then right click → **AI settings → Draw with my GPU**. Cards under 16GB (and Colab's T4) load the model quantized automatically (4 bit text encoder, 8 bit image model, about 7GB of VRAM). Or run `python ai/pixpaw_ai.py photo.jpg my-pet --species cat` directly.
+
+Then right click → **AI settings → Draw with my NVIDIA GPU**, and use **New AI pet from photo…** as usual. Needs Python 3.10 to 3.13 and a recent NVIDIA driver.
+
+| Card | How it runs |
+|---|---|
+| 20GB+ | Full quality, all on the GPU |
+| 12 to 20GB (RTX 4070 Ti Super, 4080, 5070 Ti, 5080) | Full quality, each half of the model moves onto the GPU only while it runs (needs about 16GB of free system RAM) |
+| Under 12GB, Colab T4 | 4 bit text encoder, 8 bit image model, about 7GB of VRAM |
+
+Or run it directly: `.venv\Scripts\python ai\pixpaw_ai.py photo.jpg my-pet --species cat --details "black cat, yellow green eyes"`
 
 ### How it works
 
