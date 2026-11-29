@@ -15,7 +15,10 @@ const OUTLINE = [30, 22, 30];
 // ---------- image io ----------
 
 function decode(file) {
-  const buf = fs.readFileSync(file);
+  return decodeBuffer(fs.readFileSync(file));
+}
+
+function decodeBuffer(buf) {
   if (buf[0] === 0x89 && buf[1] === 0x50) {
     const p = PNG.sync.read(buf);
     return { w: p.width, h: p.height, d: new Uint8Array(p.data) };
@@ -27,10 +30,14 @@ function decode(file) {
   throw new Error('Please use a PNG or JPG photo.');
 }
 
-function writePng(img, file) {
+function encodePng(img) {
   const p = new PNG({ width: img.w, height: img.h });
   p.data = Buffer.from(img.d);
-  fs.writeFileSync(file, PNG.sync.write(p));
+  return PNG.sync.write(p);
+}
+
+function writePng(img, file) {
+  fs.writeFileSync(file, encodePng(img));
 }
 
 const blank = (w, h) => ({ w, h, d: new Uint8Array(w * h * 4) });
@@ -383,4 +390,7 @@ function generate(photo, outDir, name) {
   return buildPet(photoToSprite(photo), outDir, name);
 }
 
-module.exports = { generate, buildPet, photoToSprite, decode, writePng, CELL, PIX };
+module.exports = {
+  generate, buildPet, photoToSprite, decode, decodeBuffer, encodePng, writePng,
+  downscale, fit, crop, blank, hasTransparency, tryRembg, CELL, PIX,
+};

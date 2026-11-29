@@ -26,7 +26,7 @@ npm install
 npm start
 ```
 
-Right click the pet (or the tray icon) and choose **New pet from photo…**
+Right click the pet (or the tray icon) and choose **New AI pet from photo…** (see [AI pets](#ai-pets-the-cute-ones)) or **Quick pet from photo (no AI)…**
 
 For the best cutout, install rembg (`pip install "rembg[cpu]"`). Pixpaw uses it automatically when it's installed, still on your machine. Without it, Pixpaw cuts the pet out with a border flood fill, which works well on plain backgrounds. A PNG that already has a transparent background always works.
 
@@ -81,51 +81,41 @@ biscuit/
 4. Reduce to a 20 color palette (median cut) and add a 1px dark outline
 5. Draw every animation frame by squashing, stretching, leaning, flipping and dimming the sprite, then add small stamps (hearts, tears, sparkles)
 
-## AI poses (optional, beta)
+## AI pets (the cute ones)
 
-The built in generator fakes motion by bending one sprite. **New AI pet from photo (beta)** draws real poses (legs walking, a paw waving, curling up to sleep) with [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B), which is Apache 2.0, so it's fine in an MIT app.
+**Quick pet** shrinks your photo into pixels. **AI pet** has FLUX.2 klein 4B (Apache 2.0) redraw your pet as a chibi pixel art character with real poses: legs walking, a paw waving, curling up to sleep.
 
-How it works (`ai/pixpaw_ai.py`):
+### Easiest: free Cloudflare key (no Python, no GPU)
 
-1. Cut the pet out of the photo (BiRefNet through rembg) and place it on magenta
-2. Draw one base pixel art sprite from the photo
-3. Draw each animation row as a small grid with the base sprite as the reference. One row per call keeps the pet consistent, since one giant sheet loses likeness
-4. Clean up in code: key out the background, slice the grid, give the whole row one scale (matched to the base by silhouette area), shrink to 64px, lock colors to the base palette, fix facing, and anchor each frame
-5. Reject and redraw rows with missing frames, drifting colors, or jumpy loops (3 tries each)
+1. Right click the pet → **AI settings → Set up Cloudflare key…**
+2. Follow the 3 steps in that window (free account, copy Account ID, create a Workers AI token) and paste them in
+3. Right click → **New AI pet from photo…**, pick a photo, pick the animal, wait about a minute
 
-**No GPU? Use Google Colab's free one:** [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hunar2006/pixpaw/blob/main/colab/pixpaw_colab.ipynb)
-Upload a photo, wait about 10 minutes, download the pet pack zip, unzip it, and use **Import pet pack…** in the app. On cards under 16GB (including Colab's T4) the generator automatically loads the model quantized (4 bit text encoder, 8 bit image model, about 7GB of VRAM).
+The free tier covers about 5 pets a day (resets 00:00 UTC). Your photo is sent to Cloudflare. The token is stored encrypted with your OS keychain.
 
-Three ways to run it, all free:
+### Free GPU: Google Colab
 
-| | Local GPU | Cloudflare Workers AI |
-|---|---|---|
-| Needs | NVIDIA card, about 13GB VRAM (less with CPU offload, slower) | A free Cloudflare account of your own |
-| Cost | Free | Free tier covers about 5 pets a day |
-| Privacy | Fully offline | Photo goes to Cloudflare |
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hunar2006/pixpaw/blob/main/colab/pixpaw_colab.ipynb) Set the runtime to T4 GPU, press play, upload a photo, and a pet pack zip downloads in about 10 minutes. Unzip it and use **Import pet pack…**
 
-Setup:
+### Your own NVIDIA GPU
 
 ```bash
-pip install -r ai/requirements.txt          # PyTorch with CUDA first for local
-# Cloudflare only: create an API token with Workers AI access, then
-setx CF_ACCOUNT_ID "your-account-id"         # Windows (export on Mac/Linux)
-setx CF_API_TOKEN "your-token"
+pip install -r ai/requirements.txt     # install PyTorch with CUDA first
 ```
+Then right click → **AI settings → Draw with my GPU**. Cards under 16GB (and Colab's T4) load the model quantized automatically (4 bit text encoder, 8 bit image model, about 7GB of VRAM). Or run `python ai/pixpaw_ai.py photo.jpg my-pet --species cat` directly.
 
-Pick the backend in the right click menu under **AI generator**. Or run it directly:
+### How it works
 
-```bash
-python ai/pixpaw_ai.py photo.jpg my-pet --species cat                  # local
-python ai/pixpaw_ai.py photo.jpg my-pet --species dog --backend cloudflare
-python ai/pixpaw_ai.py photo.jpg my-pet --candidates 4                 # draw 4 base sprites to choose from
-python ai/pixpaw_ai.py photo.jpg my-pet --base my-pet/base_candidate_2.png
-python ai/pixpaw_ai.py photo.jpg my-pet --backend mock                 # test the pipeline, no model
-```
+1. Draw one base pixel art sprite from the photo
+2. Draw each animation row as a small grid with the base sprite as the reference (one row per call keeps the pet consistent; one giant sheet loses likeness)
+3. Clean up in code: key out the background, slice the grid, one scale per row (matched to the base by silhouette area), shrink to 64px, lock colors to the base palette, fix facing, anchor each frame
+4. Redraw rows with missing frames, drifting colors, or jumpy loops (3 tries each)
 
-Then import the folder with **Import pet pack…** (the app does this for you when you start it from the menu).
+The same pipeline exists in JavaScript (`src/ai.js`, used by the app with Cloudflare) and Python (`ai/pixpaw_ai.py`, for GPUs). `node src/ai.js photo.jpg out --mock` tests it without a model.
 
-Not yet tested on real hardware: generation speed, results on 8GB cards, and the exact shape of Cloudflare's response (the parser looks for any base64 image in it).
+### Saving and sharing pets
+
+Every pet you make stays in the **Pets** menu. They live in the app's data folder (right click → **Open pets folder**). **Export this pet…** saves one as a folder you can back up or send to a friend, who adds it with **Import pet pack…**
 
 ## Roadmap
 
