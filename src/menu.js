@@ -1,5 +1,5 @@
 // The right click menu and the tray icon. main.js passes in the actions the menu items run.
-const { app, Menu, Tray, nativeImage, shell } = require('electron');
+const { app, Menu, Tray, nativeImage, shell, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { settings } = require('./settings');
@@ -11,6 +11,22 @@ const { openSetup } = require('./windows');
 const loginOpts = () => (app.isPackaged ? {} : { path: process.execPath, args: [path.resolve(__dirname, '..')] });
 const startsAtLogin = () => app.getLoginItemSettings(loginOpts()).openAtLogin;
 const setStartAtLogin = (on) => app.setLoginItemSettings({ openAtLogin: on, ...loginOpts() });
+
+// Windows: a Pixpaw shortcut (kitten icon) on the Desktop and in the Start menu, so no terminal is needed
+function addShortcuts() {
+  const icon = path.resolve(__dirname, '..', 'assets', 'icon.ico');
+  const target = app.isPackaged
+    ? { target: process.execPath }
+    : { target: process.execPath, args: `"${path.resolve(__dirname, '..')}"` };
+  const link = { ...target, icon, iconIndex: 0, description: 'Pixpaw desktop pet', cwd: path.resolve(__dirname, '..') };
+  const startMenu = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+  const ok = [path.join(app.getPath('desktop'), 'Pixpaw.lnk'), path.join(startMenu, 'Pixpaw.lnk')].map((p) =>
+    shell.writeShortcutLink(p, 'create', link),
+  );
+  dialog.showMessageBox({
+    message: ok.every(Boolean) ? 'Added Pixpaw to your Desktop and Start menu.' : "Couldn't create the shortcuts.",
+  });
+}
 
 let tray, actions;
 
@@ -76,6 +92,7 @@ function menuTemplate() {
             click: (m) => setStartAtLogin(m.checked),
           },
         ]),
+    ...(process.platform === 'win32' ? [{ label: 'Add to Desktop and Start menu', click: addShortcuts }] : []),
     {
       label: 'Open pets folder',
       click: () => {

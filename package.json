@@ -58,7 +58,8 @@
       "target": [
         "nsis",
         "portable"
-      ]
+      ],
+      "icon": "assets/icon.ico"
     },
     "mac": {
       "target": "dmg",
