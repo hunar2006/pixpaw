@@ -354,7 +354,7 @@ $('drop-btn').onclick = () => {
     items.push({
       root: node,
       states: Object.fromEntries(own),
-      rect: r ? { x: window.screenX + r.left, y: window.screenY + r.top, width: r.width, height: r.height } : null,
+      rect: r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null,
     });
   }
   if (!items.length) {

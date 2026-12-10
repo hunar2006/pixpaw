@@ -105,12 +105,25 @@ function remove(id) {
 
 // ---------- physics ----------
 
+function place(t) {
+  const x = Math.round(t.x),
+    y = Math.round(t.y);
+  const pos = `${x},${y},${t.w},${t.h}`;
+  if (pos === t.lastPos) return;
+  t.win.setBounds({ x, y, width: t.w, height: t.h });
+  t.lastPos = pos;
+}
+
 function step(dt) {
   const outer = allBounds();
   const order = [...toys.values()].sort((a, b) => b.y - a.y);
   for (const t of order) t.startY = t.y;
   for (const t of order) {
-    if (t.held || t.win.isDestroyed()) continue;
+    if (t.win.isDestroyed()) continue;
+    if (t.held) {
+      place(t);
+      continue;
+    }
     const wa = areaOf(t);
     const prevBottom = t.y + t.h;
     t.vy += GRAVITY * dt;
@@ -151,11 +164,7 @@ function step(dt) {
       remove(t.id);
       continue;
     }
-    const pos = `${Math.round(t.x)},${Math.round(t.y)}`;
-    if (pos !== t.lastPos) {
-      t.lastPos = pos;
-      t.win.setBounds({ x: Math.round(t.x), y: Math.round(t.y), width: t.w, height: t.h });
-    }
+    place(t);
   }
   sendPlatforms();
   maybeKnock();
@@ -274,12 +283,13 @@ function init(h) {
     const height = Math.round(Math.min(700, Math.max(40, h2)));
     if (!t.held) t.y += t.h - height; // a reflow must not push the bottom through its support
     t.h = height;
-    t.lastPos = null;
   });
   // picking a toy up and throwing it: velocity from the last few drag positions
-  ipcMain.on('toy-grab', (e, id, sx, sy) => {
+  ipcMain.on('toy-grab', (e, id, sx, sy, mouse) => {
     const t = owned(e, id);
     if (!t || !coordinate(sx) || !coordinate(sy)) return;
+    const nativeMouse = mouse === true && process.platform === 'win32';
+    if (nativeMouse) ({ x: sx, y: sy } = screen.getCursorScreenPoint()); // desktop DIP, including mixed-scale monitors
     if (knock?.id === id) knock = null;
     Object.assign(t, {
       held: true,
@@ -288,25 +298,26 @@ function init(h) {
       support: null,
       vx: 0,
       vy: 0,
-      grab: { dx: sx - t.x, dy: sy - t.y },
-      trail: [],
+      grab: { dx: sx - t.x, dy: sy - t.y, nativeMouse },
+      trail: [{ x: t.x, y: t.y, at: performance.now() }],
     });
   });
   ipcMain.on('toy-drag', (e, id, sx, sy) => {
     const t = owned(e, id);
     if (!t?.held || !coordinate(sx) || !coordinate(sy)) return;
+    if (t.grab.nativeMouse) ({ x: sx, y: sy } = screen.getCursorScreenPoint());
     t.x = sx - t.grab.dx;
     t.y = sy - t.grab.dy;
-    t.trail.push({ x: t.x, y: t.y, at: Date.now() });
+    t.trail.push({ x: t.x, y: t.y, at: performance.now() });
     if (t.trail.length > 6) t.trail.shift();
-    t.win.setBounds({ x: Math.round(t.x), y: Math.round(t.y), width: t.w, height: t.h });
   });
-  ipcMain.on('toy-release', (e, id) => {
+  ipcMain.on('toy-release', (e, id, cancelled) => {
     const t = owned(e, id);
     if (!t?.held) return;
-    const a = t.trail[0],
+    const now = performance.now();
+    const a = t.trail.find((p) => now - p.at <= 100),
       b = t.trail[t.trail.length - 1];
-    const secs = a && b ? (b.at - a.at) / 1000 : 0;
+    const secs = !cancelled && a && b ? (now - a.at) / 1000 : 0;
     t.held = false;
     t.vx = secs > 0.01 ? Math.max(-2200, Math.min(2200, (b.x - a.x) / secs)) : 0;
     t.vy = secs > 0.01 ? Math.max(-1800, Math.min(1800, (b.y - a.y) / secs)) : 0;

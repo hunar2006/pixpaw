@@ -377,6 +377,12 @@ function init() {
     });
     if (!list.length) return;
     const wa = screen.getDisplayMatching(panel.getBounds()).workArea;
+    const origin = panel.getContentBounds(),
+      zoom = panel.webContents.getZoomFactor();
+    for (const it of list) {
+      const r = it.rect;
+      if (r) it.rect = { x: origin.x + r.x * zoom, y: origin.y + r.y * zoom, width: r.width * zoom, height: r.height * zoom };
+    }
     closePanel();
     // lowest card first, so the ones above it land on top
     list.sort((a, b) => (b.rect?.y || 0) - (a.rect?.y || 0));

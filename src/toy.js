@@ -76,21 +76,22 @@ setInterval(() => {
 }, 250);
 
 // drag anywhere that isn't a button to pick it up; let go mid swing to throw it
-let held = false;
+let pointer = null;
 document.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || e.target.closest('button')) return;
-  held = true;
+  if (pointer !== null || !e.isPrimary || e.button !== 0 || e.target.closest('button')) return;
   document.body.classList.add('held');
   document.body.setPointerCapture(e.pointerId);
-  toy.grab(id, e.screenX, e.screenY);
+  pointer = e.pointerId;
+  toy.grab(id, e.screenX, e.screenY, e.pointerType === 'mouse');
 });
-document.addEventListener('pointermove', (e) => held && toy.drag(id, e.screenX, e.screenY));
-document.addEventListener('pointerup', () => {
-  if (!held) return;
-  held = false;
+document.addEventListener('pointermove', (e) => e.pointerId === pointer && toy.drag(id, e.screenX, e.screenY));
+function finishDrag(e) {
+  if (e.pointerId !== pointer) return;
+  pointer = null;
   document.body.classList.remove('held');
-  toy.release(id);
-});
+  toy.release(id, e.type !== 'pointerup');
+}
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(event, finishDrag);
 document.getElementById('x').onclick = () => toy.close(id);
 
 toy.get(id).then((d) => {
