@@ -7,7 +7,7 @@ const { library, systemPrompt, HATS } = require('./library');
 const { PROVIDERS, cleanOpenUI, streamChat, repairNote } = require('./llm');
 const store = require('../settings');
 const { settings } = store;
-const { petWindow } = require('../windows');
+const { petWindow, fromWindow } = require('../windows');
 const { loadPet } = require('../pets');
 const desk = require('./desk');
 const toys = require('./toys');
@@ -314,7 +314,8 @@ function init() {
     seq++; // the panel skipped an id too, so the next answer lines up
     history = [];
   });
-  ipcMain.on('talk-open-url', (_e, url) => {
+  ipcMain.on('talk-open-url', (e, url) => {
+    if (!fromWindow(e, panel) && !toys.fromToy(e)) return;
     try {
       const u = new URL(String(url));
       if (u.protocol === 'https:' || u.protocol === 'http:') shell.openExternal(u.href);
@@ -323,8 +324,8 @@ function init() {
     }
   });
   // what the answer asks the pet to do: a Pet line, a @PetDo button, a finished timer or checklist
-  ipcMain.on('talk-pet', (_e, a) => {
-    if (!a || typeof a !== 'object') return;
+  ipcMain.on('talk-pet', (e, a) => {
+    if ((!fromWindow(e, panel) && !toys.fromToy(e)) || !a || typeof a !== 'object') return;
     if (a.kind === 'line') act(petLine(a.text, a.mood));
     else if (a.kind === 'move' && a.move === 'knock') {
       if (!toys.knockNow()) act({ say: 'nothing to knock!', secs: 2, anim: 'cry' });
@@ -367,12 +368,19 @@ function init() {
       else go();
     },
   });
-  ipcMain.on('talk-drop', (_e, items) => {
-    if (!Array.isArray(items)) return;
+  ipcMain.on('talk-drop', (e, items) => {
+    if (!fromWindow(e, panel) || !panel.isVisible() || !Array.isArray(items)) return;
+    const list = items.slice(0, 4).filter((it) => {
+      if (it?.root?.type !== 'element') return false;
+      const r = it.rect;
+      return r == null || ([r.x, r.y, r.width, r.height].every(Number.isFinite) && r.width > 0 && r.height > 0);
+    });
+    if (!list.length) return;
+    const wa = screen.getDisplayMatching(panel.getBounds()).workArea;
     closePanel();
     // lowest card first, so the ones above it land on top
-    const list = items.slice(0, 4).sort((a, b) => (b.rect?.y || 0) - (a.rect?.y || 0));
-    list.forEach((it, i) => setTimeout(() => toys.spawn(it), i * 120));
+    list.sort((a, b) => (b.rect?.y || 0) - (a.rect?.y || 0));
+    list.forEach((it, i) => setTimeout(() => toys.spawn(it, wa), i * 120));
     act({ say: 'wheee!', secs: 2, anim: 'play', hold: false });
   });
   ipcMain.on('talk-sticky', (_e, text, color) => {

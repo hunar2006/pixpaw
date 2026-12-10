@@ -37,6 +37,7 @@ function createPetWindow() {
 }
 
 const petWindow = () => win;
+const fromWindow = (e, w) => !!w && !w.isDestroyed() && e.sender === w.webContents && e.senderFrame === w.webContents.mainFrame;
 
 // speech bubble over the pet: a string, or { text, secs }
 const say = (msg) => win.webContents.send('say', msg);
@@ -82,4 +83,4 @@ function openNewPet() {
 const newPetWindow = () => (newPetWin && !newPetWin.isDestroyed() ? newPetWin : null);
 const toNewPet = (channel, v) => newPetWindow()?.webContents.send(`np-${channel}`, v);
 
-module.exports = { createPetWindow, petWindow, say, openSetup, openNewPet, newPetWindow, toNewPet };
+module.exports = { createPetWindow, petWindow, fromWindow, say, openSetup, openNewPet, newPetWindow, toNewPet };

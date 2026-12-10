@@ -3,6 +3,7 @@
 // and thrown, and every so often the cat walks over and knocks one off the screen, like a cat does.
 const { BrowserWindow, ipcMain, screen } = require('electron');
 const path = require('path');
+const { fromWindow, petWindow } = require('../windows');
 
 const GRAVITY = 2600; // px/s²
 const MAX_TOYS = 6;
@@ -31,12 +32,16 @@ const allBounds = () => {
   };
 };
 
-function spawn({ root, states, rect }) {
+function spawn({ root, states, rect }, wa) {
   if (toys.size >= MAX_TOYS) remove([...toys.keys()][0]);
   const id = `toy${++seq}`;
-  const w = Math.max(120, Math.round(rect?.width || 300)) + 12,
-    h = Math.max(60, Math.round(rect?.height || 160)) + 12;
+  const w = Math.min(420, Math.max(120, Math.round(rect?.width || 300)) + 12),
+    h = Math.min(700, Math.max(60, Math.round(rect?.height || 160)) + 12);
   const t = { id, x: Math.round(rect?.x ?? 200), y: Math.round(rect?.y ?? 200), w, h, vx: (Math.random() - 0.5) * 120, vy: -80 };
+  if (wa) {
+    t.x = Math.max(wa.x, Math.min(t.x, wa.x + wa.width - w));
+    t.y = Math.max(wa.y, Math.min(t.y, wa.y + wa.height - h));
+  }
   // start above any card it overlaps, so it lands on top of it instead of falling through
   for (const o of toys.values())
     if (Math.min(t.x + w, o.x + o.w) - Math.max(t.x, o.x) > 24 && t.y + h > o.y && t.y < o.y + o.h) t.y = o.y - h - 20;
@@ -217,6 +222,13 @@ function arrived() {
 
 // ---------- wiring ----------
 
+const owned = (e, id) => {
+  const t = toys.get(id);
+  return fromWindow(e, t?.win) ? t : null;
+};
+const fromToy = (e) => [...toys.values()].some((t) => fromWindow(e, t.win));
+const coordinate = (v) => Number.isFinite(v) && Math.abs(v) < 1e6;
+
 function init(h) {
   hooks = { ...hooks, ...h };
   // quitting: stop the physics before the windows go away
@@ -224,24 +236,24 @@ function init(h) {
     clearInterval(loop);
     loop = null;
   });
-  ipcMain.handle('toy-get', (e, id) => toys.get(id)?.data || null);
+  ipcMain.handle('toy-get', (e, id) => owned(e, id)?.data || null);
   ipcMain.on('toy-size', (e, id, w, h2) => {
-    const t = toys.get(id);
-    if (!t) return;
+    const t = owned(e, id);
+    if (!t || !Number.isFinite(w) || !Number.isFinite(h2)) return;
     t.w = Math.round(Math.min(420, Math.max(80, w)));
     t.h = Math.round(Math.min(700, Math.max(40, h2)));
     t.lastPos = null;
   });
   // picking a toy up and throwing it: velocity from the last few drag positions
   ipcMain.on('toy-grab', (e, id, sx, sy) => {
-    const t = toys.get(id);
-    if (!t) return;
+    const t = owned(e, id);
+    if (!t || !coordinate(sx) || !coordinate(sy)) return;
     if (knock?.id === id) knock = null;
     Object.assign(t, { held: true, knocked: false, vx: 0, vy: 0, grab: { dx: sx - t.x, dy: sy - t.y }, trail: [] });
   });
   ipcMain.on('toy-drag', (e, id, sx, sy) => {
-    const t = toys.get(id);
-    if (!t?.held) return;
+    const t = owned(e, id);
+    if (!t?.held || !coordinate(sx) || !coordinate(sy)) return;
     t.x = sx - t.grab.dx;
     t.y = sy - t.grab.dy;
     t.trail.push({ x: t.x, y: t.y, at: Date.now() });
@@ -249,7 +261,7 @@ function init(h) {
     t.win.setBounds({ x: Math.round(t.x), y: Math.round(t.y), width: t.w, height: t.h });
   });
   ipcMain.on('toy-release', (e, id) => {
-    const t = toys.get(id);
+    const t = owned(e, id);
     if (!t?.held) return;
     const a = t.trail[0],
       b = t.trail[t.trail.length - 1];
@@ -260,13 +272,13 @@ function init(h) {
     // flung hard sideways: let it fly off the screen
     if (Math.abs(t.vx) > 1700) t.knocked = true;
   });
-  ipcMain.on('toy-close', (e, id) => remove(id));
-  ipcMain.on('toy-ask', (e, text) => typeof text === 'string' && hooks.ask(text.slice(0, 500)));
-  ipcMain.on('pet-arrived', arrived);
+  ipcMain.on('toy-close', (e, id) => owned(e, id) && remove(id));
+  ipcMain.on('toy-ask', (e, text) => fromToy(e) && typeof text === 'string' && hooks.ask(text.slice(0, 500)));
+  ipcMain.on('pet-arrived', (e) => fromWindow(e, petWindow()) && arrived());
 }
 
 // a @PetDo("knock") button: knock one now
 const knockNow = () => knockToy([...toys.values()].find((t) => t.onFloor) || [...toys.values()][0]);
 const count = () => toys.size;
 
-module.exports = { init, spawn, remove, knockNow, count, step };
+module.exports = { init, spawn, remove, knockNow, count, step, fromToy };
