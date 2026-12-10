@@ -87,7 +87,10 @@ function spawn({ root, states, rect }, wa) {
     t.win.moveTop();
     hooks.raisePet(); // the cat stays in front of its toys
   });
-  t.win.on('closed', () => toys.delete(id));
+  t.win.on('closed', () => {
+    toys.delete(id);
+    startLoop(); // a stationary stack may just have lost its support
+  });
   t.data = { root, states };
   toys.set(id, t);
   startLoop();
@@ -115,8 +118,8 @@ function place(t) {
 }
 
 function step(dt) {
-  const outer = allBounds();
   const order = [...toys.values()].sort((a, b) => b.y - a.y);
+  const outer = order.some((t) => t.knocked) ? allBounds() : null;
   for (const t of order) t.startY = t.y;
   for (const t of order) {
     if (t.win.isDestroyed()) continue;
@@ -168,13 +171,7 @@ function step(dt) {
   }
   sendPlatforms();
   maybeKnock();
-  // keep the cat in front of the cards (a dragged card can end up over it)
-  if (Date.now() - lastRaise > 1500) {
-    lastRaise = Date.now();
-    hooks.raisePet();
-  }
 }
-let lastRaise = 0;
 
 // tell the pet where the cards are, so it can stand and nap on them (only when something changed)
 let lastPlatforms = '';
@@ -187,19 +184,21 @@ function sendPlatforms() {
   }
 }
 
+let slow = false,
+  quitting = false;
 function startLoop() {
-  if (loop) return;
-  let last = Date.now();
-  loop = setInterval(() => {
-    const now = Date.now();
+  if (quitting || !toys.size || (loop && !slow)) return;
+  clearTimeout(loop);
+  slow = false;
+  let last = performance.now();
+  const tick = () => {
+    const now = performance.now();
     step(Math.min(0.05, (now - last) / 1000));
     last = now;
-    if (!toys.size) {
-      sendPlatforms();
-      clearInterval(loop);
-      loop = null;
-    }
-  }, 16);
+    slow = [...toys.values()].every(settled);
+    loop = toys.size ? setTimeout(tick, slow ? 250 : 16) : null;
+  };
+  loop = setTimeout(tick, 16);
 }
 
 // ---------- the cat ----------
@@ -256,6 +255,7 @@ function arrived(trip) {
   t.knocked = true;
   t.vx = dir * (1300 + Math.random() * 400);
   t.vy = -700;
+  startLoop();
   hooks.act({ say: '*bonk*', secs: 2, sound: 'pick' });
 }
 
@@ -272,17 +272,21 @@ function init(h) {
   hooks = { ...hooks, ...h };
   // quitting: stop the physics before the windows go away
   require('electron').app.on('before-quit', () => {
-    clearInterval(loop);
+    quitting = true;
+    clearTimeout(loop);
     loop = null;
   });
   ipcMain.handle('toy-get', (e, id) => owned(e, id)?.data || null);
   ipcMain.on('toy-size', (e, id, w, h2) => {
     const t = owned(e, id);
     if (!t || !Number.isFinite(w) || !Number.isFinite(h2)) return;
-    t.w = Math.round(Math.min(420, Math.max(80, w)));
+    const width = Math.round(Math.min(420, Math.max(80, w)));
     const height = Math.round(Math.min(700, Math.max(40, h2)));
+    if (t.w === width && t.h === height) return;
+    t.w = width;
     if (!t.held) t.y += t.h - height; // a reflow must not push the bottom through its support
     t.h = height;
+    startLoop();
   });
   // picking a toy up and throwing it: velocity from the last few drag positions
   ipcMain.on('toy-grab', (e, id, sx, sy, mouse) => {
@@ -301,6 +305,7 @@ function init(h) {
       grab: { dx: sx - t.x, dy: sy - t.y, nativeMouse },
       trail: [{ x: t.x, y: t.y, at: performance.now() }],
     });
+    startLoop();
   });
   ipcMain.on('toy-drag', (e, id, sx, sy) => {
     const t = owned(e, id);
@@ -324,6 +329,8 @@ function init(h) {
     // flung hard sideways: let it fly off the screen
     if (Math.abs(t.vx) > 1700) t.knocked = true;
     else liftClear(t, 6);
+    hooks.raisePet();
+    startLoop();
   });
   ipcMain.on('toy-close', (e, id) => owned(e, id) && remove(id));
   ipcMain.on('toy-ask', (e, text) => fromToy(e) && typeof text === 'string' && hooks.ask(text.slice(0, 500)));

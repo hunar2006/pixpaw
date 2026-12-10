@@ -357,7 +357,10 @@ function init() {
   toys.init({
     act,
     platforms: (list) => alive(petWindow()) && petWindow().webContents.send('platforms', list),
-    raisePet: () => alive(petWindow()) && petWindow().moveTop(),
+    raisePet: () => {
+      if (alive(petWindow()) && petWindow().isVisible()) petWindow().moveTop();
+      if (alive(panel) && panel.isVisible()) panel.moveTop();
+    },
     petBounds: () => (alive(petWindow()) && petWindow().isVisible() ? petWindow().getBounds() : null),
     panelOpen: () => !!(panel && !panel.isDestroyed() && panel.isVisible()),
     ask: (text) => {
