@@ -345,6 +345,7 @@ function keysIn(node, out = new Set()) {
 $('drop-btn').onclick = () => {
   const items = [];
   for (const node of lastRoot?.props?.children || []) {
+    if (items.length === 4) break; // main accepts four; leave other running timers for pinRunningTimers()
     if (!node || !DROPPABLE.includes(node.typeName) || node.partial) continue;
     const el = node.componentId && answerEl.querySelector(`[data-key="${CSS.escape(node.componentId)}"]`);
     const r = el?.getBoundingClientRect();
@@ -367,6 +368,7 @@ $('drop-btn').onclick = () => {
   talk.reset();
   resetAnswer();
   lastRoot = null;
+  $('send').textContent = 'ask';
   askedEl.textContent = '';
   sourceEl.textContent = '';
   statusEl.textContent = '';
