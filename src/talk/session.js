@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Notification
 const path = require('path');
 const { createStreamingParser } = require('@openuidev/lang-core');
 const { library, systemPrompt } = require('./library');
-const { PROVIDERS, cleanOpenUI, streamChat } = require('./llm');
+const { PROVIDERS, cleanOpenUI, streamChat, repairNote } = require('./llm');
 const store = require('../settings');
 const { settings } = store;
 const { petWindow } = require('../windows');
@@ -111,7 +111,8 @@ function openPanel() {
       alwaysOnTop: true,
       show: false,
       backgroundColor: '#00000000',
-      webPreferences: { preload: path.join(__dirname, '..', 'talk-preload.js') },
+      // timers keep exact time while the panel is hidden, and still finish on the dot
+      webPreferences: { preload: path.join(__dirname, '..', 'talk-preload.js'), backgroundThrottling: false },
     });
     panel.setAlwaysOnTop(true, 'screen-saver');
     panel.loadFile(path.join(__dirname, '..', 'talk.html'), { query: { tail: String(at.tail) } });
@@ -149,44 +150,61 @@ async function ask(text) {
     ...history.slice(-8),
     { role: 'user', content: text },
   ];
-  const parser = createStreamingParser(schema, 'Stack');
-  let source = '',
-    lastSent = 0,
-    pending = null;
-
-  const send = (done) => {
-    lastSent = Date.now();
-    const r = parser.set(source, done);
-    toPanel('talk-update', { id, root: r.root, meta: r.meta, source, done });
-  };
   act({ hold: true, say: 'hmm...', secs: 60, anim: 'sit' });
   toPanel('talk-update', { id, root: null, source: '', done: false, thinking: true });
 
+  // one model call, drawn as it streams; resolves with the final source and parse
+  const run = async (msgs) => {
+    const parser = createStreamingParser(schema, 'Stack');
+    let source = '',
+      lastSent = 0,
+      pending = null;
+    const send = (done) => {
+      lastSent = Date.now();
+      const r = parser.set(source, done);
+      toPanel('talk-update', { id, root: r.root, meta: r.meta, source, done });
+      return r;
+    };
+    try {
+      await streamChat({
+        ...cfg,
+        messages: msgs,
+        signal: controller.signal,
+        onText: (full) => {
+          source = cleanOpenUI(full);
+          // re-parse at most every 40ms; the parser takes the whole text so far each time
+          if (Date.now() - lastSent > 40) send(false);
+          else if (!pending)
+            pending = setTimeout(() => {
+              pending = null;
+              if (current === controller) send(false);
+            }, 40);
+        },
+      });
+    } finally {
+      clearTimeout(pending);
+    }
+    if (current !== controller) return null;
+    return { source, result: send(true) };
+  };
+
   try {
-    await streamChat({
-      ...cfg,
-      messages,
-      signal: controller.signal,
-      onText: (full) => {
-        source = cleanOpenUI(full);
-        // re-parse at most every 40ms; the parser takes the whole text so far each time
-        if (Date.now() - lastSent > 40) send(false);
-        else if (!pending)
-          pending = setTimeout(() => {
-            pending = null;
-            if (current === controller) send(false);
-          }, 40);
-      },
-    });
-    clearTimeout(pending);
-    if (current !== controller) return;
-    send(true);
-    history.push({ role: 'user', content: text }, { role: 'assistant', content: source });
-    if (!/\bPet\(/.test(source)) act({ say: 'ta-da!', secs: 2.5, anim: 'smile', sound: 'smile' });
+    let out = await run(messages);
+    if (!out) return;
+    // small models slip on the syntax: show what parsed, then ask once for a fixed version
+    const note = repairNote(out.source, out.result);
+    if (note && cfg.provider !== 'demo') {
+      act({ say: 'oops, fixing it...', secs: 30, anim: 'sit' });
+      const fixed = await run([...messages, { role: 'assistant', content: out.source }, { role: 'user', content: note }]);
+      if (!fixed) return;
+      if (fixed.result.root) out = fixed;
+      else toPanel('talk-update', { id, root: out.result.root, meta: out.result.meta, source: out.source, done: true });
+    }
+    history.push({ role: 'user', content: text }, { role: 'assistant', content: out.source });
+    if (!/\bPet\(/.test(out.source)) act({ say: 'ta-da!', secs: 2.5, anim: 'smile', sound: 'smile' });
   } catch (e) {
-    clearTimeout(pending);
     if (e.name === 'AbortError') return;
-    toPanel('talk-update', { id, root: null, source, done: true, error: friendlyError(e, cfg) });
+    toPanel('talk-update', { id, root: null, source: '', done: true, error: friendlyError(e, cfg) });
     act({ say: 'oops...', secs: 3, anim: 'cry', sound: 'cry' });
   } finally {
     if (current === controller) current = null;

@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { createParser, createStreamingParser } = require('@openuidev/lang-core');
 const { library, systemPrompt, EXAMPLE } = require('../src/talk/library');
-const { cleanOpenUI, readSSE } = require('../src/talk/llm');
+const { cleanOpenUI, readSSE, repairNote } = require('../src/talk/llm');
 const { ANSWERS, FALLBACK, pickAnswer, demoAnswer } = require('../src/talk/demo');
 const { view, actionSteps, petLines, fmt } = require('../src/talk-view');
 
@@ -160,4 +160,13 @@ test('fmt shows minutes and seconds', () => {
   assert.strictEqual(fmt(0), '0:00');
   assert.strictEqual(fmt(59.2), '1:00');
   assert.strictEqual(fmt(1500), '25:00');
+});
+
+test('repairNote asks for a fix only when something was dropped', () => {
+  assert.strictEqual(repairNote(EXAMPLE, parse(EXAMPLE)), null);
+  const bad = 'root = Stack([c, missing])\nc = Card("Title first", [Text("x")])';
+  const note = repairNote(bad, parse(bad));
+  assert.match(note, /c: field/);
+  assert.match(note, /`missing` is used but never defined/);
+  assert.match(repairNote('', parse('')), /empty/);
 });

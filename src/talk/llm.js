@@ -74,4 +74,19 @@ async function streamChat({ provider, baseUrl, apiKey, model, messages, signal, 
   return full;
 }
 
-module.exports = { PROVIDERS, cleanOpenUI, readSSE, streamChat };
+// After a finished answer: null if it parsed cleanly, else a message asking the model to fix it
+function repairNote(source, result) {
+  const problems = [];
+  if (!source.trim()) problems.push('The answer was empty.');
+  else if (!result.root) problems.push('There was no `root = Stack(...)` statement.');
+  for (const e of result.meta.errors.slice(0, 6)) problems.push(`${e.statementId ? e.statementId + ': ' : ''}${e.message}`);
+  for (const name of result.meta.unresolved.slice(0, 4)) problems.push(`\`${name}\` is used but never defined.`);
+  if (!problems.length) return null;
+  return [
+    'Your openui-lang had problems, so parts of it could not be shown:',
+    ...problems.map((p) => `- ${p}`),
+    'Rewrite the whole program with these fixed. Arguments are positional, in the order of the signatures. Use only the listed components. Output only openui-lang.',
+  ].join('\n');
+}
+
+module.exports = { PROVIDERS, cleanOpenUI, readSSE, streamChat, repairNote };

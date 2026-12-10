@@ -12,7 +12,8 @@ let info = null,
   lastRoot = null,
   states = new Map(), // widget state by component key, for the current answer
   seen = new Set(), // keys already drawn once, so only new widgets pop in
-  announced = new Set(); // Pet lines already sent to the pet
+  announced = new Set(), // Pet lines already sent to the pet
+  pinned = []; // timers still running from earlier answers: { label, endsAt, total }
 
 const setTail = (px) => document.documentElement.style.setProperty('--tail', `${px}px`);
 setTail(Number(new URLSearchParams(location.search).get('tail')) || 190);
@@ -91,6 +92,7 @@ talk.on('talk-update', (u) => {
   if (u.id < latest) return; // an older answer that was cut off
   if (u.id > latest) {
     latest = u.id;
+    pinRunningTimers();
     states = new Map();
     seen = new Set();
     announced = new Set();
@@ -171,6 +173,39 @@ function onEvent(ev) {
   }
 }
 
+// a timer that is still running when you ask something else moves to a strip at the top of the panel
+function pinRunningTimers() {
+  for (const s of states.values()) if (s.running) pinned.push({ label: s.label || 'Timer', endsAt: s.endsAt, total: s.total });
+  drawPinned();
+}
+
+function drawPinned() {
+  const box = $('pinned');
+  box.replaceChildren(
+    ...pinned.map((p, i) => {
+      const row = document.createElement('div');
+      row.className = 'pin';
+      const label = document.createElement('span');
+      label.className = 'pin-label';
+      label.textContent = p.label;
+      const time = document.createElement('span');
+      time.className = 'pin-time';
+      time.textContent = TalkView.fmt((p.endsAt - Date.now()) / 1000);
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'icon';
+      x.title = 'Stop this timer';
+      x.textContent = 'x';
+      x.onclick = () => {
+        pinned.splice(i, 1);
+        drawPinned();
+      };
+      row.append(label, time, x);
+      return row;
+    }),
+  );
+}
+
 // timers tick here. Only the time and bar change, so a click on a nearby button is never lost to a redraw.
 setInterval(() => {
   let finished = false;
@@ -190,6 +225,12 @@ setInterval(() => {
     if (fill) fill.style.width = `${(1 - s.left / s.total) * 100}%`;
   }
   if (finished) draw();
+  if (pinned.length) {
+    const done = pinned.filter((p) => p.endsAt <= Date.now());
+    for (const p of done) talk.pet({ kind: 'timer-done', label: p.label });
+    if (done.length) pinned = pinned.filter((p) => !done.includes(p));
+    drawPinned();
+  }
 }, 250);
 
 // ---------- header buttons and settings ----------
@@ -198,6 +239,8 @@ $('close-btn').onclick = () => talk.close();
 $('new-btn').onclick = () => {
   talk.reset();
   latest++;
+  pinRunningTimers();
+  states = new Map();
   lastRoot = null;
   askedEl.textContent = '';
   answerEl.replaceChildren();

@@ -470,3 +470,37 @@ select {
   padding: 8px;
   border: 2px dashed var(--muted);
 }
+
+#pinned:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  background: var(--ink);
+  color: var(--paper);
+  border-bottom: var(--px) solid var(--ink);
+}
+.pin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.pin-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pin-time {
+  font:
+    bold 14px ui-monospace,
+    Consolas,
+    monospace;
+  color: #f6d38b;
+}
+.pin .icon {
+  width: 20px;
+  height: 18px;
+  font-size: 10px;
+}
