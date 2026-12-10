@@ -18,9 +18,14 @@ GROUND = C - 3
 im = np.array(Image.open(SRC).convert('RGB')).astype(np.float64)
 H, W, _ = im.shape
 white = (im.min(axis=2) > 222) & (im.max(axis=2) - im.min(axis=2) < 30)
-lab, _ = ndimage.label(white)
+# white animals: JPEG can leave tiny gaps in the outline, and a plain flood fill would leak through them
+# and eat the white fur. So the fill can't pass within 2px of any outline pixel; the thin white halo that
+# leaves outside the outline is trimmed afterwards.
+barrier = ndimage.binary_dilation(~white, iterations=2)
+lab, _ = ndimage.label(white & ~barrier)
 edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
-fg = ndimage.binary_opening(~np.isin(lab, list(edge)), iterations=1)
+bg = ndimage.binary_dilation(np.isin(lab, list(edge)), iterations=3) & white
+fg = ndimage.binary_opening(~bg, iterations=1)
 lab2, n2 = ndimage.label(fg)
 sizes = ndimage.sum(fg, lab2, range(1, n2 + 1))
 objs = ndimage.find_objects(lab2)
