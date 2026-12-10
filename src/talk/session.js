@@ -135,6 +135,19 @@ function closePanel() {
   act({ hold: false });
 }
 
+// the panel rides along when the pet is dragged
+let follow = null;
+function petMoved() {
+  if (!panel || panel.isDestroyed() || !panel.isVisible() || follow) return;
+  follow = setTimeout(() => {
+    follow = null;
+    if (!panel || panel.isDestroyed()) return;
+    const at = placement();
+    panel.setPosition(at.x, at.y);
+    panel.webContents.send('talk-tail', at.tail);
+  }, 16);
+}
+
 const togglePanel = () => (panel && !panel.isDestroyed() && panel.isVisible() ? closePanel() : openPanel());
 const toPanel = (channel, v) => panel && !panel.isDestroyed() && panel.webContents.send(channel, v);
 
@@ -279,4 +292,4 @@ function init() {
   app.on('will-quit', () => globalShortcut.unregisterAll());
 }
 
-module.exports = { init, togglePanel, openPanel, closePanel, saveConfig, config };
+module.exports = { init, togglePanel, openPanel, closePanel, petMoved, saveConfig, config };

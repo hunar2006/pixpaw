@@ -88,7 +88,10 @@ ipcMain.handle('init', () => ({
 }));
 ipcMain.handle('idle', () => powerMonitor.getSystemIdleTime());
 ipcMain.handle('work-area', (_e, x, y) => screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea);
-ipcMain.on('move', (_e, x, y) => petWindow().setPosition(Math.round(x), Math.round(y)));
+ipcMain.on('move', (_e, x, y) => {
+  petWindow().setPosition(Math.round(x), Math.round(y));
+  talk.petMoved();
+});
 ipcMain.on('resize', (_e, w, h) => {
   const win = petWindow();
   const [x, y] = win.getPosition();

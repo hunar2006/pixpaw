@@ -118,7 +118,7 @@ function systemPrompt({ petName = 'Kitten', now = new Date() } = {}) {
       'The first child of root is always a Pet(...) in character: playful, warm, short.',
       'Keep every Text under 20 words. Use real content, never placeholders.',
       'When the user wants to focus, study or rest, include a Timer. When they list tasks, use a Checklist.',
-      'Celebrations, holidays and wins deserve a Wear hat (December: santa).',
+      'When the user celebrates, mentions a holiday, or wins something, add a Wear hat (santa for Christmas).',
       'When the user says "remind me", use a Reminder. When they want to jot something down or remember it, use a Sticky. Never use these unasked.',
       'End with Buttons that offer useful follow ups (ToAssistant) and sometimes a fun @PetDo move.',
     ],
