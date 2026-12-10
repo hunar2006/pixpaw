@@ -117,17 +117,21 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 // dropped answer cards are platforms: the cat stands, walks and naps on them. [{ x, y, w }] in screen px
 let platforms = [];
 const FEET = 3; // the sprite's paws sit this far above the bottom of the window
+const local = (p) =>
+  p.y >= area.y && p.y < area.y + area.height && p.x + p.w / 2 >= area.x && p.x + p.w / 2 < area.x + area.width;
+const underfoot = (p) => local(p) && x + W / 2 > p.x + 12 && x + W / 2 < p.x + p.w - 12;
 const floorY = () => {
   let f = area.y + area.height - H;
-  const cx = x + W / 2;
-  for (const p of platforms) if (cx > p.x + 12 && cx < p.x + p.w - 12 && p.y - H + FEET >= y - 6) f = Math.min(f, p.y - H + FEET);
+  for (const p of platforms) if (underfoot(p) && p.y - H + FEET >= y - 6) f = Math.min(f, p.y - H + FEET);
   return f;
 };
 const onPlatform = () => floorY() < area.y + area.height - H;
 // the highest card under the cat's middle, wherever the cat is (for hopping up), or null
 const platformTop = () => {
-  const cx = x + W / 2;
-  const tops = platforms.filter((p) => cx > p.x + 12 && cx < p.x + p.w - 12).map((p) => p.y - H + FEET);
+  const tops = platforms
+    .filter(underfoot)
+    .map((p) => p.y - H + FEET)
+    .filter((top) => y - top <= 450);
   return tops.length ? Math.min(...tops) : null;
 };
 const clampX = () => {
@@ -166,7 +170,7 @@ async function start() {
     }
     if (a.nap && !['drag', 'fall', 'land'].includes(state)) nap(a.nap);
     if ('goto' in a && !['drag', 'fall', 'land'].includes(state)) {
-      napAfter = false;
+      napAfter = null;
       gotoX = a.goto;
       gotoFace = a.face || 0;
       dir = gotoX < x ? -1 : 1;
@@ -289,19 +293,24 @@ function hopUp() {
   return true;
 }
 let keepGoing = false, // a hop in the middle of a goto: carry on afterwards
-  napAfter = false, // the goto is a walk to bed
+  napAfter = null, // seconds to sleep after walking to bed (zero for an idle nap)
   napUntil = 0; // a nap asked for on purpose lasts a while even if you're typing
 
 // go to sleep, on a card if there is one
-function nap(secs) {
+function sleepFor(secs) {
+  napAfter = null;
   napUntil = performance.now() + secs * 1000;
-  const bed = !onPlatform() && platforms.length ? platforms[Math.floor(Math.random() * platforms.length)] : null;
+  setState('sleep');
+}
+function nap(secs) {
+  const beds = platforms.filter(local);
+  const bed = !onPlatform() && beds.length ? pick(beds) : null;
   if (bed) {
-    gotoX = bed.x + bed.w / 2 - W / 2;
+    gotoX = Math.max(area.x, Math.min(bed.x + bed.w / 2 - W / 2, area.x + area.width - W));
     gotoFace = 0;
-    napAfter = true;
+    napAfter = secs;
     setState('goto', 12);
-  } else setState('sleep');
+  } else sleepFor(secs);
 }
 
 function tick(dt) {
@@ -350,10 +359,10 @@ function tick(dt) {
     case 'walk':
       play('walk');
       x += 60 * dir * dt;
-      if (hopUp()) break;
       if (x <= area.x) dir = 1;
       if (x >= area.x + area.width - W) dir = -1;
       clampX();
+      if (hopUp() || y < floorY() - 3) break; // leave y alone: next tick starts the fall
       y = floorY();
       if (timer <= 0) setState('idle', rand(2, 5));
       break;
@@ -364,13 +373,12 @@ function tick(dt) {
       dir = dx < 0 ? -1 : 1;
       x += Math.sign(dx) * Math.min(Math.abs(dx), 150 * dt);
       clampX();
-      if (hopUp()) break;
+      if (hopUp() || y < floorY() - 3) break;
       y = floorY();
       if (Math.abs(gotoX - x) < 2 || timer <= 0) {
         gotoX = null;
-        if (napAfter) {
-          napAfter = false;
-          setState('sleep');
+        if (napAfter !== null) {
+          sleepFor(napAfter);
           break;
         }
         if (gotoFace) dir = gotoFace;
@@ -398,19 +406,21 @@ function tick(dt) {
     case 'drag':
       play('dragged');
       break;
-    case 'fall':
+    case 'fall': {
       play('fall');
       fixedFrame = 0;
+      const floor = floorY(); // compare the old and new feet against the same surface
+      y += (vy + 900 * dt) * dt;
       vy += 1800 * dt;
-      y += vy * dt;
-      if (y >= floorY()) {
-        y = floorY();
+      if (vy >= 0 && y >= floor) {
+        y = floor;
         vy = 0;
         setState('land', 0.25);
         fixedFrame = 1;
         sound('land');
       }
       break;
+    }
     case 'land':
       play('fall');
       fixedFrame = 1;
