@@ -6,7 +6,7 @@ Working notes for the Burn The Chat buildathon entry. Delete this file (or move 
 - **Deadline:** submissions close Sun Dec 20, 11:59 PM PT (Mon Dec 21, 1:59 AM CT). Treat Sunday before midnight CT as the real one.
 - **Hottest Build:** most upvotes when voting closes, Tue Dec 22, 1:59 AM CT. Submit early so votes have time to build.
 
-## Status (updated Dec 10, 3:30 AM CT)
+## Status (updated Dec 10, 4:00 AM CT)
 
 Done, all on branch `burn-the-chat`:
 
@@ -20,8 +20,10 @@ Done, all on branch `burn-the-chat`:
 - `src/talk/desk.js`: `Sticky(text, color)` makes the pet pin a real sticky note window on your desktop (draggable, x to remove, survives restarts). `Reminder(minutes, text)` makes the pet come back later with a bubble and a Windows notification, even with the panel closed, and also survives restarts. Both are tested end to end in Electron.
 - `Wear(item)`: the pet puts on a pixel hat (santa, crown, party, wizard, bow, flower). The hat finds the top of the head in every frame, so it bobs along with the walk and works on any AI pet. Demo: "it's almost Christmas!"
 - A running timer moves to a strip at the top of the panel when you ask something else. Timers keep exact time while the panel is hidden.
+- The panel follows the pet when you drag it. The panel and note windows can't navigate away or open other windows.
+- A packaged build (`electron-builder --linux dir`) includes lang-core and zod and runs the whole talk flow.
 - One automatic repair: if the model's OpenUI Lang has errors, the panel shows what parsed and asks the model once for a fixed version (tested against a fake OpenAI compatible server).
-- Tests: `test/talk.test.js` (12 tests: every demo answer parses with no errors, streaming every prefix, widgets, actions, URL safety, SSE parsing, fence cleanup). `npm test` passes 37 out of 37, and `npm run lint` is clean.
+- Tests: `test/talk.test.js` (15 tests: every demo answer parses with no errors, streaming every prefix, widgets, actions, URL safety, SSE parsing, fence cleanup). `npm test` passes 40 out of 40, and `npm run lint` is clean.
 - An end to end run in real Electron (Linux, xvfb): the panel opens above the pet, the demo answer streams in, the pet says "Locking in with you!", the timer counts, the follow up button asks the next question, and Esc hides the panel.
 
 Not yet checked (needs your Windows PC):
