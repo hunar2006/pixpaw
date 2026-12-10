@@ -36,12 +36,12 @@
     },
     "cry": {
       "row": 6,
-      "frames": 4,
-      "fps": 7
+      "frames": 6,
+      "fps": 6
     },
     "dragged": {
       "row": 7,
-      "frames": 4,
+      "frames": 6,
       "fps": 6
     },
     "fall": {
@@ -57,7 +57,7 @@
     "swat": {
       "row": 10,
       "frames": 6,
-      "fps": 14
+      "fps": 12
     }
   }
 }
