@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld('api', {
   resize: (w, h) => ipcRenderer.send('resize', w, h),
   ignore: (v) => ipcRenderer.send('ignore', v),
   menu: () => ipcRenderer.send('menu'),
+  talk: () => ipcRenderer.send('talk-toggle'),
   on: (channel, fn) => ipcRenderer.on(channel, (_e, v) => fn(v)),
 });

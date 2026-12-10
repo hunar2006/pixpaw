@@ -1,0 +1,472 @@
+/* Pixpaw Talk panel: a pixel art speech bubble that points at the pet. */
+:root {
+  --ink: #1e161e;
+  --paper: #fbf7ee;
+  --paper2: #f1e9d8;
+  --accent: #b4521f;
+  --info: #3d6fb6;
+  --good: #3f8f4f;
+  --warn: #c8902a;
+  --muted: #6b6170;
+  --px: 3px;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font:
+    13px 'Segoe UI',
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  user-select: none;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+#bubble {
+  position: absolute;
+  inset: 6px 10px 24px 6px;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border: var(--px) solid var(--ink);
+  box-shadow: 5px 5px 0 var(--ink);
+  image-rendering: pixelated;
+}
+#tail {
+  position: absolute;
+  bottom: 6px;
+  left: var(--tail, 50%);
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  background: var(--paper);
+  border-right: var(--px) solid var(--ink);
+  border-bottom: var(--px) solid var(--ink);
+  transform: rotate(45deg);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+#head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 10px;
+  background: var(--accent);
+  color: var(--paper);
+  border-bottom: var(--px) solid var(--ink);
+  -webkit-app-region: drag;
+}
+#title {
+  font:
+    bold 12px ui-monospace,
+    Consolas,
+    monospace;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.spacer {
+  flex: 1;
+}
+.icon {
+  -webkit-app-region: no-drag;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    bold 12px ui-monospace,
+    Consolas,
+    monospace;
+  cursor: pointer;
+}
+.icon:hover,
+.icon.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+#body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  scrollbar-width: thin;
+}
+#asked:not(:empty) {
+  align-self: flex-end;
+  margin: 0 0 8px auto;
+  width: fit-content;
+  max-width: 85%;
+  padding: 4px 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+}
+#status {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 2px;
+}
+#status.bad {
+  color: #b3261e;
+  white-space: pre-wrap;
+  user-select: text;
+}
+#source {
+  margin: 8px 0 0;
+  padding: 8px;
+  background: var(--ink);
+  color: #f6d38b;
+  font:
+    11px ui-monospace,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+/* ---------- answer widgets ---------- */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.row {
+  display: flex;
+  gap: 6px;
+}
+.row > * {
+  flex: 1;
+  min-width: 0;
+}
+.new {
+  animation: pop 0.28s steps(4) both;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+.partial {
+  outline: 2px dashed rgba(30, 22, 30, 0.35);
+  outline-offset: 1px;
+}
+
+.petline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.paw {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background:
+    radial-gradient(circle at 50% 70%, var(--accent) 35%, transparent 37%),
+    radial-gradient(circle at 18% 30%, var(--accent) 14%, transparent 16%),
+    radial-gradient(circle at 50% 14%, var(--accent) 14%, transparent 16%),
+    radial-gradient(circle at 82% 30%, var(--accent) 14%, transparent 16%);
+}
+.mood-sad .paw {
+  filter: hue-rotate(180deg);
+}
+
+.card {
+  padding: 8px;
+  background: #fff;
+  border: var(--px) solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.card-title {
+  margin: -8px -8px 0;
+  padding: 4px 8px;
+  border-bottom: var(--px) solid var(--ink);
+  background: var(--paper2);
+  font:
+    bold 11px ui-monospace,
+    Consolas,
+    monospace;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.tone-info .card-title {
+  background: var(--info);
+  color: #fff;
+}
+.tone-good .card-title {
+  background: var(--good);
+  color: #fff;
+}
+.tone-warn .card-title {
+  background: var(--warn);
+  color: var(--ink);
+}
+.sub-title {
+  font-weight: 700;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.text {
+  margin: 0;
+  line-height: 1.35;
+}
+.size-small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.size-big {
+  font-size: 16px;
+  font-weight: 700;
+}
+.list {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  text-align: left;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  cursor: pointer;
+}
+.check-item:hover {
+  background: var(--paper2);
+}
+.box {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--ink);
+  background: #fff;
+  font:
+    bold 12px/12px ui-monospace,
+    monospace;
+  text-align: center;
+  color: var(--good);
+}
+.check-item.done .label {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.all-done .check-item {
+  border-color: var(--good);
+}
+
+.stat {
+  padding: 6px 8px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+}
+.stat-value {
+  font:
+    bold 20px ui-monospace,
+    Consolas,
+    monospace;
+  color: var(--accent);
+}
+.stat-label {
+  font-weight: 700;
+  font-size: 12px;
+}
+.stat-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.progress-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+.bar,
+.timer-bar {
+  height: 12px;
+  border: 2px solid var(--ink);
+  background: #fff;
+}
+.fill {
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--accent) 0 6px, #cf6a33 6px 12px);
+  transition: width 0.3s steps(6);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.table th,
+.table td {
+  border: 2px solid var(--ink);
+  padding: 3px 5px;
+  text-align: left;
+}
+.table th {
+  background: var(--paper2);
+}
+
+.timer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.timer-time {
+  font:
+    bold 34px ui-monospace,
+    Consolas,
+    monospace;
+  text-align: center;
+  letter-spacing: 2px;
+}
+.timer.running .timer-time {
+  color: var(--accent);
+}
+.timer.finished .timer-time {
+  color: var(--good);
+  animation: blink 0.6s steps(2) 6;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.choice-opts,
+.btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.btn {
+  padding: 4px 10px;
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--accent);
+  color: #fff;
+}
+.btn.secondary {
+  background: var(--paper);
+  color: var(--ink);
+}
+.btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- ask box and settings ---------- */
+
+#ask {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-top: var(--px) solid var(--ink);
+  background: var(--paper2);
+}
+#q {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 2px solid var(--ink);
+  background: #fff;
+  outline: none;
+  user-select: text;
+}
+#q:focus {
+  box-shadow: 2px 2px 0 var(--accent);
+}
+
+#settings {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-weight: 700;
+  font-size: 12px;
+}
+#settings input,
+#settings select {
+  padding: 4px 6px;
+  border: 2px solid var(--ink);
+  background: #fff;
+  font-weight: 400;
+  user-select: text;
+}
+.hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  user-select: text;
+}
+.hint.bad {
+  color: #b3261e;
+}
+[hidden] {
+  display: none !important;
+}
+
+.thinking span {
+  display: inline-block;
+  animation: hop 0.9s steps(3) infinite;
+}
+.thinking span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.thinking span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes hop {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.starters {
+  padding: 8px;
+  border: 2px dashed var(--muted);
+}

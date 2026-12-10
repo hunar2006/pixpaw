@@ -11,6 +11,7 @@ Free and open source (MIT). Quick pets are made entirely on your computer. AI pe
 - Small, medium and large sizes. Roam or stay still. Hide it from the tray
 - Pet packs: export your pet as a folder, share it, import other people's pets
 - Comes with a starter kitten
+- **Ask it anything** and it answers with a little interface instead of a wall of text: timers, checklists, choices, tables. Built on [OpenUI](https://openui.com)
 
 ![screenshot](docs/screenshot.png)
 
@@ -28,6 +29,25 @@ npm start
 ```
 
 The kitten appears above your taskbar. Right click it (or the tray icon) for everything else.
+
+## Ask your pet (it answers with UI)
+
+Press **Ctrl+Shift+Space** (Cmd+Shift+Space on Mac), double click the pet, or right click → **Ask me anything…**. A panel pops up next to your pet. Ask "plan my day" and you get a checklist you can tick. Ask "help me focus" and you get a real timer. Say you're tired and it gives you a breathing timer and a few choices. The pet acts it out too: it says its line in its speech bubble, cheers when you tick everything off, and does a dance when the timer ends.
+
+![Pixpaw Talk](docs/talk.png)
+
+The model never writes paragraphs. It writes [OpenUI Lang](https://www.openui.com/docs/openui-lang/syntax), a few lines that describe an interface, and Pixpaw draws it in pixel art **while it streams in**. Buttons can ask a follow up (`@ToAssistant`), open a link (`@OpenUrl`), or make the pet move (`@PetDo("play")`). Press `</>` in the panel to see the OpenUI Lang behind each answer.
+
+**Who answers.** Out of the box it runs in demo mode with canned answers, so you can try it with no key. Press `*` in the panel to connect a real model. Any OpenAI compatible endpoint works:
+
+| Provider             | Setup                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| Nebius Token Factory | Paste a key from [tokenfactory.nebius.com](https://tokenfactory.nebius.com)           |
+| OpenAI, OpenRouter   | Paste your key                                                                        |
+| Ollama (offline)     | Install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b`, pick Ollama, done |
+| Custom               | Any server with `/chat/completions`                                                   |
+
+Keys are stored encrypted with your OS keychain, and only your question goes to the provider you pick.
 
 ## Making pets
 
@@ -161,6 +181,9 @@ The same pipeline exists in JavaScript (`src/ai.js`, used by the app with Cloudf
 | `src/ai-jobs.js`                              | Runs AI pets in a worker (Cloudflare) or a Python process (your GPU) |
 | `src/image.js`                                | Shared image helpers (decode, crop, scale, palette, outline, PNG)    |
 | `src/pet.js`, `src/newpet.js`, `src/setup.js` | The pages shown in each window                                       |
+| `src/talk/library.js`                         | The OpenUI component library and system prompt the pet answers with  |
+| `src/talk/session.js`, `src/talk/llm.js`      | The talk panel, model streaming, the streaming OpenUI parser         |
+| `src/talk-view.js`, `src/talk.js`             | Draws parsed OpenUI as pixel art widgets and runs them               |
 
 ## Development
 

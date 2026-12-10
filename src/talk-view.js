@@ -1,0 +1,216 @@
+// Turns a parsed OpenUI element tree into a light virtual tree of pixel art widgets. Pure, so it runs in
+// the talk panel (as window.TalkView) and in the tests (as a CommonJS module).
+// A vnode is { tag, cls, text, kids, key, attrs, ev }; ev is what a click does, handled by talk.js.
+(function (root) {
+  const str = (v) =>
+    v == null ? '' : typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '';
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const h = (tag, cls, kids, extra) => ({ tag, cls: cls || '', kids: (kids || []).filter(Boolean), ...extra });
+  const t = (tag, cls, text, extra) => ({ tag, cls: cls || '', text: str(text), kids: [], ...extra });
+
+  // a literal from the action AST: { k: 'Str', v } and friends
+  const lit = (n) => (n && 'v' in n ? n.v : undefined);
+
+  // Button actions arrive as AST: @ToAssistant("..."), @OpenUrl("..."), @PetDo("..."), or Action([...steps])
+  function actionSteps(ast, label) {
+    const steps = [];
+    const walk = (n) => {
+      if (!n || n.k !== 'Comp') return;
+      const p = n.mappedProps || {};
+      const arg = (name, i) => lit(p[name]) ?? lit(n.args?.[i]);
+      if (n.name === 'Action') for (const a of n.args || []) for (const el of a.els || []) walk(el);
+      else if (n.name === 'ToAssistant') steps.push({ type: 'ask', message: str(arg('message', 0)) || label });
+      else if (n.name === 'OpenUrl') {
+        const url = str(arg('url', 0));
+        if (/^https?:\/\//i.test(url)) steps.push({ type: 'url', url });
+      } else if (n.name === 'PetDo') steps.push({ type: 'pet', move: str(arg('move', 0)) });
+    };
+    walk(ast);
+    // the spec: a button with no action sends its label to the assistant
+    if (!ast && label) steps.push({ type: 'ask', message: label });
+    return steps;
+  }
+
+  const fmt = (secs) => {
+    const s = Math.max(0, Math.ceil(secs));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+
+  // state(key, init) returns the widget's saved state, so timers and ticks survive re-renders while streaming
+  function view(node, state, path) {
+    if (!node || node.type !== 'element') return null;
+    const p = node.props || {};
+    const key = node.componentId || path || 'root';
+    const kids = (list) => arr(list).map((c, i) => view(c, state, `${key}.${i}`));
+    const base = (cls) => `${cls}${node.partial ? ' partial' : ''}`;
+    const extra = { key };
+
+    switch (node.typeName) {
+      case 'Stack':
+        return h('div', base('stack'), kids(p.children), extra);
+      case 'Row':
+        return h('div', base('row'), kids(p.children), extra);
+      case 'Card':
+        return h(
+          'section',
+          base(`card tone-${str(p.tone) || 'plain'}`),
+          [p.title ? t('div', 'card-title', p.title) : null, ...kids(p.children)],
+          extra,
+        );
+      case 'Pet':
+        return h(
+          'div',
+          base(`petline mood-${str(p.mood) || 'happy'}`),
+          [t('span', 'paw', ''), t('span', 'petline-text', p.text)],
+          {
+            ...extra,
+            pet: { text: str(p.text), mood: str(p.mood) || 'happy', done: !node.partial },
+          },
+        );
+      case 'Text':
+        return t('p', base(`text size-${str(p.size) || 'normal'}`), p.text, extra);
+      case 'List':
+        return h(
+          p.ordered ? 'ol' : 'ul',
+          base('list'),
+          arr(p.items).map((it, i) => t('li', '', it, { key: `${key}.${i}` })),
+          extra,
+        );
+      case 'Checklist': {
+        const items = arr(p.items).map(str);
+        const s = state(key, { done: [] });
+        const all = items.length > 0 && items.every((_, i) => s.done[i]);
+        return h(
+          'div',
+          base(`checklist${all ? ' all-done' : ''}`),
+          [
+            p.title ? t('div', 'sub-title', p.title) : null,
+            ...items.map((it, i) =>
+              h(
+                'button',
+                `check-item${s.done[i] ? ' done' : ''}`,
+                [t('span', 'box', s.done[i] ? 'x' : ''), t('span', 'label', it)],
+                {
+                  key: `${key}.${i}`,
+                  ev: { kind: 'check', key, i, count: items.length },
+                },
+              ),
+            ),
+          ],
+          extra,
+        );
+      }
+      case 'Stat':
+        return h(
+          'div',
+          base('stat'),
+          [t('div', 'stat-value', p.value), t('div', 'stat-label', p.label), p.hint ? t('div', 'stat-hint', p.hint) : null],
+          extra,
+        );
+      case 'Progress': {
+        const pct = Math.min(100, Math.max(0, Number(p.percent) || 0));
+        return h(
+          'div',
+          base('progress'),
+          [
+            h('div', 'progress-head', [t('span', '', p.label), t('span', '', `${Math.round(pct)}%`)]),
+            h('div', 'bar', [t('div', 'fill', '', { attrs: { style: `width:${pct}%` } })]),
+          ],
+          extra,
+        );
+      }
+      case 'Table': {
+        const cols = arr(p.columns).map(str);
+        return h(
+          'table',
+          base('table'),
+          [
+            h('thead', '', [
+              h(
+                'tr',
+                '',
+                cols.map((c) => t('th', '', c)),
+              ),
+            ]),
+            h(
+              'tbody',
+              '',
+              arr(p.rows).map((r) =>
+                h(
+                  'tr',
+                  '',
+                  arr(r).map((c) => t('td', '', c)),
+                ),
+              ),
+            ),
+          ],
+          extra,
+        );
+      }
+      case 'Timer': {
+        const minutes = Math.min(180, Math.max(0.1, Number(p.minutes) || 5));
+        const s = state(key, { total: minutes * 60, left: minutes * 60, running: false });
+        s.label = str(p.label);
+        // the model can still be typing the number; follow it until the timer is started
+        if (!s.running && s.left === s.total && s.total !== minutes * 60) s.total = s.left = minutes * 60;
+        const done = s.left <= 0;
+        return h(
+          'div',
+          base(`timer${s.running ? ' running' : ''}${done ? ' finished' : ''}`),
+          [
+            p.label ? t('div', 'sub-title', p.label) : null,
+            t('div', 'timer-time', done ? 'done!' : fmt(s.left), { attrs: { 'data-timer': key } }),
+            h('div', 'timer-bar', [t('div', 'fill', '', { attrs: { style: `width:${(1 - s.left / s.total) * 100}%` } })]),
+            h('div', 'btns', [
+              t('button', 'btn primary', done ? 'again' : s.running ? 'pause' : 'start', {
+                ev: { kind: 'timer', key, op: 'toggle' },
+              }),
+              t('button', 'btn secondary', 'reset', { ev: { kind: 'timer', key, op: 'reset' } }),
+            ]),
+          ],
+          extra,
+        );
+      }
+      case 'Choice':
+        return h(
+          'div',
+          base('choice'),
+          [
+            t('div', 'sub-title', p.question),
+            h(
+              'div',
+              'choice-opts',
+              arr(p.options).map((o, i) =>
+                t('button', 'btn secondary', o, {
+                  key: `${key}.${i}`,
+                  ev: { kind: 'steps', steps: [{ type: 'ask', message: str(o) }] },
+                }),
+              ),
+            ),
+          ],
+          extra,
+        );
+      case 'Button':
+        return t('button', base(`btn ${str(p.variant) || 'primary'}`), p.label, {
+          ...extra,
+          ev: { kind: 'steps', steps: actionSteps(p.action, str(p.label)) },
+        });
+      case 'Buttons':
+        return h('div', base('btns'), kids(p.buttons), extra);
+      default:
+        return null;
+    }
+  }
+
+  // every Pet line in the tree, in order
+  function petLines(v, out = []) {
+    if (!v) return out;
+    if (v.pet) out.push({ key: v.key, ...v.pet });
+    for (const k of v.kids || []) petLines(k, out);
+    return out;
+  }
+
+  const api = { view, actionSteps, petLines, fmt, str };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.TalkView = api;
+})(typeof window !== 'undefined' ? window : globalThis);

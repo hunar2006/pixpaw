@@ -1,0 +1,73 @@
+# Burn The Chat: Pixpaw Talk
+
+Working notes for the Burn The Chat buildathon entry. Delete this file (or move it out of the repo) before the final release if you like.
+
+- **Track:** Wildcard ("Playing with Fire"). OpenUI inside a desktop pet that lives on your taskbar.
+- **Deadline:** submissions close Sun Dec 20, 11:59 PM PT (Mon Dec 21, 1:59 AM CT). Treat Sunday before midnight CT as the real one.
+- **Hottest Build:** most upvotes when voting closes, Tue Dec 22, 1:59 AM CT. Submit early so votes have time to build.
+
+## Status (updated Dec 10, 3:30 AM CT)
+
+Done, all on branch `burn-the-chat`:
+
+- `src/talk/library.js`: the OpenUI component library (Stack, Pet, Card, Row, Text, List, Checklist, Stat, Progress, Table, Timer, Choice, Button, Buttons) plus a custom `@PetDo(move)` action. The system prompt comes from `library.prompt()` in `@openuidev/lang-core`.
+- `src/talk/llm.js`: streaming chat completions from any OpenAI compatible endpoint (Nebius Token Factory, OpenAI, OpenRouter, Ollama, custom). Cleans fences and `<think>` blocks out of the stream.
+- `src/talk/demo.js`: demo mode with canned answers streamed a few characters at a time. No key, no network. Good for filming.
+- `src/talk/session.js`: the panel window (opens above the pet, tail points at it), Ctrl+Shift+Space hotkey, streaming parser (`createStreamingParser`, re-parsed at most every 40ms), keys saved encrypted, and the pet's reactions.
+- `src/talk-view.js` + `src/talk.js` + `src/talk.css`: draws the parsed tree as pixel art widgets while it streams (half arrived parts get a dashed outline), runs timers and checklists, and handles button actions.
+- `src/pet.js`: the pet sits still while the panel is open, says the answer's `Pet(...)` line in its bubble with a matching animation, cheers when a checklist is finished, dances and notifies when a timer ends. Double click the pet to open the panel.
+- Menu item "Ask me anything…", README section, `docs/talk.png`.
+- Tests: `test/talk.test.js` (12 tests: every demo answer parses with no errors, streaming every prefix, widgets, actions, URL safety, SSE parsing, fence cleanup). `npm test` passes 37 out of 37, and `npm run lint` is clean.
+- An end to end run in real Electron (Linux, xvfb): the panel opens above the pet, the demo answer streams in, the pet says "Locking in with you!", the timer counts, the follow up button asks the next question, and Esc hides the panel.
+
+Not yet checked (needs your Windows PC):
+
+1. `npm install`, then `npm start` on Windows. Press Ctrl+Shift+Space. Check the panel position above the pet, the transparent corners, and the focus going to the input.
+2. A real model. Claim the $50 Nebius credits, create a key at tokenfactory.nebius.com, press `*` in the panel, and pick Nebius. The default model is `meta-llama/Llama-3.3-70B-Instruct`. Try `Qwen/Qwen3-235B-A22B-Instruct-2507` or similar if the answers are weak. Look for: does it start with `root = Stack(`, does it use Checklist and Timer, does it skip markdown. If not, tweak `additionalRules` in `src/talk/library.js`.
+3. Ollama offline: `ollama pull qwen2.5:7b`, then pick Ollama. Small models may break the syntax more often; the parser drops bad parts instead of crashing.
+
+## Next ideas, in priority order
+
+1. Test with a real model and tune the prompt (above).
+2. Remember the last answer across panel closes, and let a running timer survive a follow up question.
+3. A few more pet aware components, e.g. `Mood` (the pet's face changes with your day) or `Snack` (feed the pet when a task is done). Reaction is a third of the Wildcard score, so lean into the silly.
+4. Record the demo, publish a release so voters can download an .exe, and post.
+
+## Demo video (about 60 seconds)
+
+Record the real desktop on Windows (Win+G or OBS), 1080p, with the kitten on the taskbar.
+
+| Time     | Shot                                                                                                                            |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 0 to 4   | Kitten walking on the taskbar. Text on screen: "my desktop pet answers with UI now"                                             |
+| 4 to 12  | Press Ctrl+Shift+Space. The panel pops up above the pet. Type "help me focus for my final". The timer card builds as it streams |
+| 12 to 20 | Press start. The kitten waves. Cut to the timer ending: the kitten dances, "time's up!", a Windows notification                 |
+| 20 to 32 | "plan my day": a checklist streams in. Tick every item, and the kitten cheers "all done! yay!"                                  |
+| 32 to 42 | "ugh i'm so tired": the kitten cries "Come here, hug!", and a breathing timer and choices appear. Tap "Just a joke"             |
+| 42 to 50 | Press `</>` to show the OpenUI Lang streaming behind it. Caption: "the model writes OpenUI Lang, the pet draws it"              |
+| 50 to 60 | Tap "Do a dance". End card: Pixpaw, github.com/hunar2006/pixpaw, built with OpenUI                                              |
+
+Use a real model for the recording if it answers well. Demo mode is the fallback, and it looks the same.
+
+## Post (X, tag @openuidev)
+
+> my desktop pet answers with UI now 🐾
+>
+> ask it anything and instead of a wall of text it builds you a little interface: a focus timer, a checklist you can tick, choices to tap. it streams in live, and the cat acts it all out on your taskbar.
+>
+> built on @openuidev for #BurnTheChat. free and open source:
+> github.com/hunar2006/pixpaw
+
+LinkedIn version: same text, tag OpenUI, and add one line on how it works ("the model writes OpenUI Lang and Pixpaw draws it in pixel art as it streams").
+
+## Submission form
+
+- **Name:** Pixpaw Talk
+- **One line:** A pixel art desktop pet that answers your questions with a live interface (timers, checklists, choices) instead of text, and acts it out on your taskbar.
+- **Track:** Wildcard
+- **Repo:** https://github.com/hunar2006/pixpaw
+- **Demo video:** YouTube or Loom link, about 1 minute, running on the real desktop.
+
+## How to resume
+
+Branch `burn-the-chat`. Run `npm test` and `npm run lint`. The talk code is in `src/talk/`, `src/talk-view.js`, `src/talk.js` and `src/talk.css`; this file has the status.

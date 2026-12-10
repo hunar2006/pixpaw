@@ -35,9 +35,11 @@ function init(a) {
 }
 
 function menuTemplate() {
-  const { newPetFromPhoto, newAiPet, update, setPet, setHidden, importPack, exportPack } = actions;
+  const { newPetFromPhoto, newAiPet, talk, update, setPet, setHidden, importPack, exportPack } = actions;
   const pets = listPets();
   return [
+    { label: 'Ask me anything…', accelerator: 'CommandOrControl+Shift+Space', registerAccelerator: false, click: talk },
+    { type: 'separator' },
     { label: 'Quick pet from photo (no AI)…', click: newPetFromPhoto },
     { label: 'New AI pet from photo…', click: newAiPet },
     {

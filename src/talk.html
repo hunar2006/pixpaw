@@ -1,0 +1,53 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <title>Pixpaw Talk</title>
+    <link rel="stylesheet" href="talk.css" />
+  </head>
+  <body>
+    <div id="bubble">
+      <header id="head">
+        <span id="title">Ask your pet</span>
+        <span class="spacer"></span>
+        <button id="src-btn" class="icon" title="Show the OpenUI Lang">&lt;/&gt;</button>
+        <button id="new-btn" class="icon" title="New chat">+</button>
+        <button id="gear-btn" class="icon" title="Model settings">*</button>
+        <button id="close-btn" class="icon" title="Close (Esc)">x</button>
+      </header>
+
+      <main id="body">
+        <div id="asked"></div>
+        <div id="answer"></div>
+        <pre id="source" hidden></pre>
+        <div id="status"></div>
+      </main>
+
+      <form id="settings" hidden>
+        <div class="sub-title">Who answers for your pet</div>
+        <label
+          >Provider
+          <select id="provider"></select
+        ></label>
+        <label id="url-row">Base URL <input id="base-url" spellcheck="false" /></label>
+        <label id="model-row">Model <input id="model" spellcheck="false" /></label>
+        <label id="key-row">API key <input id="api-key" type="password" spellcheck="false" /></label>
+        <p class="hint" id="hint"></p>
+        <div class="btns">
+          <button type="submit" class="btn primary">save</button>
+          <button type="button" id="cancel-settings" class="btn secondary">cancel</button>
+        </div>
+        <p class="hint" id="settings-status"></p>
+      </form>
+
+      <form id="ask">
+        <input id="q" autocomplete="off" spellcheck="false" placeholder="ask me anything..." maxlength="2000" />
+        <button type="submit" id="send" class="btn primary">ask</button>
+      </form>
+    </div>
+    <div id="tail"></div>
+    <script src="talk-view.js"></script>
+    <script src="talk.js"></script>
+  </body>
+</html>

@@ -1,0 +1,163 @@
+// Pixpaw Talk: the OpenUI library, the stream cleanup, the demo answers and the pixel art view builder.
+const test = require('node:test');
+const assert = require('node:assert');
+const { createParser, createStreamingParser } = require('@openuidev/lang-core');
+const { library, systemPrompt, EXAMPLE } = require('../src/talk/library');
+const { cleanOpenUI, readSSE } = require('../src/talk/llm');
+const { ANSWERS, FALLBACK, pickAnswer, demoAnswer } = require('../src/talk/demo');
+const { view, actionSteps, petLines, fmt } = require('../src/talk-view');
+
+const schema = library.toJSONSchema();
+const parse = (src) => createParser(schema, 'Stack').parse(src);
+const stateStore = () => {
+  const m = new Map();
+  return (k, init) => (m.has(k) ? m.get(k) : (m.set(k, structuredClone(init)), m.get(k)));
+};
+// every vnode in a tree, depth first
+const all = (v, out = []) => (v ? (out.push(v), v.kids.forEach((k) => all(k, out)), out) : out);
+const byClass = (v, cls) => all(v).filter((n) => n.cls.split(' ').includes(cls));
+
+test('the system prompt lists every component and the PetDo action', () => {
+  const p = systemPrompt({ petName: 'Mochi' });
+  assert.match(p, /You are Mochi/);
+  for (const name of ['Stack(', 'Pet(', 'Card(', 'Checklist(', 'Timer(', 'Choice(', 'Table(', '@PetDo('])
+    assert.ok(p.includes(name), name);
+});
+
+test('the prompt example and every demo answer parse with no errors and reach every statement', () => {
+  for (const src of [EXAMPLE, FALLBACK, ...ANSWERS.map((a) => a.text)]) {
+    const r = parse(src);
+    assert.ok(r.root, src.slice(0, 40));
+    assert.deepStrictEqual(r.meta.errors, [], src.slice(0, 40));
+    assert.deepStrictEqual(r.meta.orphaned, [], src.slice(0, 40));
+    assert.deepStrictEqual(r.meta.unresolved, [], src.slice(0, 40));
+    // and the view builder draws a Pet line first
+    const v = view(r.root, stateStore());
+    assert.strictEqual(v.kids[0].pet?.done, true);
+  }
+});
+
+test('streaming: the view grows as text arrives and never throws on a cut off statement', () => {
+  const sp = createStreamingParser(schema, 'Stack');
+  const src = ANSWERS.find((a) => a.match.test('focus')).text;
+  let last = 0;
+  for (let i = 1; i <= src.length; i += 3) {
+    const r = sp.set(src.slice(0, i), false);
+    const v = view(r.root, stateStore());
+    const n = all(v).length;
+    assert.ok(n >= last - 3, `shrank at ${i}`); // nodes can flicker by one while a token is half typed
+    last = Math.max(last, n);
+  }
+  const final = sp.set(src, true);
+  assert.strictEqual(final.meta.incomplete, false);
+  assert.ok(byClass(view(final.root, stateStore()), 'timer').length === 1);
+});
+
+test('partial nodes are marked so the panel can show them as still arriving', () => {
+  const sp = createStreamingParser(schema, 'Stack');
+  const r = sp.set('root = Stack([c])\nc = Card([Text("hello wor', false);
+  const v = view(r.root, stateStore());
+  assert.ok(all(v).some((n) => n.cls.includes('partial')));
+});
+
+test('widgets: checklist, timer, stat, progress, table and choice', () => {
+  const st = stateStore();
+  const r = parse(`root = Stack([pet, c, row, tb, ch])
+pet = Pet("hi", "excited")
+c = Card([todo, tm], "Plan", "info")
+todo = Checklist(["a", "b"], "Do")
+tm = Timer(2, "Focus")
+row = Row([Stat("Tasks", "2"), Progress("Done", 150)])
+tb = Table(["x", "y"], [["1", "2"], ["3", "4"]])
+ch = Choice("Pick", ["one", "two"])`);
+  const v = view(r.root, st);
+  assert.strictEqual(byClass(v, 'check-item').length, 2);
+  assert.deepStrictEqual(byClass(v, 'check-item')[1].ev, { kind: 'check', key: 'todo', i: 1, count: 2 });
+  assert.strictEqual(byClass(v, 'timer-time')[0].text, '2:00');
+  assert.strictEqual(byClass(v, 'stat-value')[0].text, '2');
+  assert.match(byClass(byClass(v, 'progress')[0], 'fill')[0].attrs.style, /width:100%/); // 150 is clamped
+  assert.strictEqual(all(v).filter((n) => n.tag === 'td').length, 4);
+  assert.deepStrictEqual(
+    byClass(v, 'choice-opts')[0].kids.map((b) => b.ev.steps[0]),
+    [
+      { type: 'ask', message: 'one' },
+      { type: 'ask', message: 'two' },
+    ],
+  );
+  assert.deepStrictEqual(petLines(v), [{ key: 'pet', text: 'hi', mood: 'excited', done: true }]);
+  assert.match(byClass(v, 'card')[0].cls, /tone-info/);
+
+  // ticking every item marks the list done; a running timer keeps its time across re-renders
+  st('todo').done = [true, true];
+  Object.assign(st('tm'), { left: 61, running: true });
+  const v2 = view(r.root, st);
+  assert.match(byClass(v2, 'checklist')[0].cls, /all-done/);
+  assert.strictEqual(byClass(v2, 'timer-time')[0].text, '1:01');
+  assert.strictEqual(st('tm').label, 'Focus');
+});
+
+test('button actions: ToAssistant, OpenUrl, PetDo, Action([...]) and no action', () => {
+  const r = parse(`root = Stack([b])
+b = Buttons([b1, b2, b3, b4, b5])
+b1 = Button("More", @ToAssistant("Tell me more"))
+b2 = Button("Site", @OpenUrl("https://openui.com"))
+b3 = Button("Dance", @PetDo("play"))
+b4 = Button("Both", Action([@PetDo("wave"), @ToAssistant("next")]))
+b5 = Button("Just a label")`);
+  const steps = byClass(view(r.root, stateStore()), 'btn').map((b) => b.ev.steps);
+  assert.deepStrictEqual(steps, [
+    [{ type: 'ask', message: 'Tell me more' }],
+    [{ type: 'url', url: 'https://openui.com' }],
+    [{ type: 'pet', move: 'play' }],
+    [
+      { type: 'pet', move: 'wave' },
+      { type: 'ask', message: 'next' },
+    ],
+    [{ type: 'ask', message: 'Just a label' }],
+  ]);
+});
+
+test('OpenUrl only allows http and https links', () => {
+  const r = parse(`root = Stack([b])\nb = Button("x", @OpenUrl("file:///etc/passwd"))`);
+  assert.deepStrictEqual(byClass(view(r.root, stateStore()), 'btn')[0].ev.steps, []);
+  assert.deepStrictEqual(actionSteps(null, 'Hi'), [{ type: 'ask', message: 'Hi' }]);
+});
+
+test('unknown components and junk are skipped, not drawn', () => {
+  assert.strictEqual(view(null, stateStore()), null);
+  assert.strictEqual(view({ type: 'element', typeName: 'Nope', props: {} }, stateStore()), null);
+  const v = view({ type: 'element', typeName: 'Text', props: { text: { evil: true } } }, stateStore());
+  assert.strictEqual(v.text, '');
+});
+
+test('cleanOpenUI strips fences, thinking and chatter before root', () => {
+  assert.strictEqual(cleanOpenUI('```openui\nroot = Stack([])\n```'), 'root = Stack([])\n');
+  assert.strictEqual(cleanOpenUI('<think>hmm</think>\nSure! Here:\nroot = Stack([a])'), 'root = Stack([a])');
+  assert.strictEqual(cleanOpenUI('<think>still thinking about root = '), '');
+  assert.strictEqual(cleanOpenUI('root = Stack([a])\n``'), 'root = Stack([a])\n');
+});
+
+test('readSSE pulls text deltas out of a chat completion stream, across chunk boundaries', () => {
+  let out = '';
+  const add = (d) => (out += d);
+  const a = 'data: {"choices":[{"delta":{"content":"root = "}}]}\n\ndata: {"choices":[{"del';
+  const rest = readSSE(a, add);
+  readSSE(rest + 'ta":{"content":"Stack([])"}}]}\n\ndata: [DONE]\n', add);
+  assert.strictEqual(out, 'root = Stack([])');
+});
+
+test('demo answers are picked by keyword and stream to the full text', async () => {
+  assert.match(pickAnswer([{ role: 'user', content: 'help me focus for my exam' }]), /Timer\(25/);
+  assert.match(pickAnswer([{ role: 'user', content: 'plan my day' }]), /Checklist/);
+  assert.strictEqual(pickAnswer([{ role: 'user', content: 'zzz' }]), FALLBACK);
+  const seen = [];
+  const full = await demoAnswer([{ role: 'user', content: 'tell me a joke' }], { onText: (t) => seen.push(t), delay: 0 });
+  assert.ok(seen.length > 10);
+  assert.strictEqual(seen.at(-1), full);
+});
+
+test('fmt shows minutes and seconds', () => {
+  assert.strictEqual(fmt(0), '0:00');
+  assert.strictEqual(fmt(59.2), '1:00');
+  assert.strictEqual(fmt(1500), '25:00');
+});

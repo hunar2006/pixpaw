@@ -9,6 +9,7 @@ const { petsDir, loadPet, slug, claimId, importPack, exportPack } = require('./p
 const { createPetWindow, petWindow, say } = require('./windows');
 const menu = require('./menu');
 const aiJobs = require('./ai-jobs');
+const talk = require('./talk/session');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -66,6 +67,7 @@ async function newPetFromPhoto() {
 menu.init({
   newPetFromPhoto,
   newAiPet: aiJobs.newAiPet,
+  talk: () => talk.openPanel(),
   update,
   setPet,
   setHidden,
@@ -100,6 +102,7 @@ app.whenReady().then(() => {
   store.load();
   createPetWindow();
   menu.refreshTray();
+  talk.init();
   // floor and walls come from the display the pet is on; a removed display moves it to one that's left
   const sendWorkArea = () =>
     petWindow().webContents.send('work-area', screen.getDisplayMatching(petWindow().getBounds()).workArea);

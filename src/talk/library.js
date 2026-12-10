@@ -1,0 +1,109 @@
+// The OpenUI component library the pet answers with. The model writes OpenUI Lang against these
+// signatures; lang-core parses it as it streams and talk-view.js draws each component in pixel art.
+// Required props come first everywhere, so a model that drops an optional one can't shift the rest.
+const { z } = require('zod');
+const { defineComponent, defineAction, createLibrary, action } = require('@openuidev/lang-core');
+
+const comp = (name, props, description) => defineComponent({ name, props: z.object(props), description, component: null });
+
+const MOODS = ['happy', 'excited', 'sad', 'sleepy', 'playful', 'proud', 'curious'];
+const MOVES = ['wave', 'smile', 'play', 'cry', 'sit', 'sleep'];
+
+const Pet = comp(
+  'Pet',
+  { text: z.string(), mood: z.enum(MOODS).optional() },
+  'What the pet says out loud, in character, in its speech bubble (max 6 words). The pet acts out the mood. Use once, first.',
+);
+const Text = comp('Text', { text: z.string(), size: z.enum(['small', 'normal', 'big']).optional() }, 'A short line of text');
+const List = comp('List', { items: z.array(z.string()), ordered: z.boolean().optional() }, 'Bulleted or numbered list');
+const Checklist = comp(
+  'Checklist',
+  { items: z.array(z.string()), title: z.string().optional() },
+  'Tickable to-do list; the pet cheers when everything is ticked',
+);
+const Stat = comp('Stat', { label: z.string(), value: z.string(), hint: z.string().optional() }, 'One big number or value');
+const Progress = comp('Progress', { label: z.string(), percent: z.number() }, 'Progress bar, percent from 0 to 100');
+const Table = comp(
+  'Table',
+  { columns: z.array(z.string()), rows: z.array(z.array(z.string())) },
+  'Small table; at most 4 columns',
+);
+const Timer = comp(
+  'Timer',
+  { minutes: z.number(), label: z.string().optional() },
+  'Countdown timer with start and pause; the pet celebrates and notifies when it ends',
+);
+const Choice = comp(
+  'Choice',
+  { question: z.string(), options: z.array(z.string()) },
+  'A question with tappable options; tapping one sends it back to you as the next message',
+);
+const Button = comp(
+  'Button',
+  { label: z.string(), action: action().optional(), variant: z.enum(['primary', 'secondary']).optional() },
+  'A button',
+);
+const Buttons = comp('Buttons', { buttons: z.array(Button.ref) }, 'A row of buttons');
+
+const leaf = [Text, List, Checklist, Stat, Progress, Table, Timer, Choice, Button, Buttons];
+const Row = comp(
+  'Row',
+  { children: z.array(z.union([Stat.ref, Progress.ref, Text.ref, Button.ref])) },
+  'Side by side items, max 3',
+);
+const Card = comp(
+  'Card',
+  {
+    children: z.array(z.union([...leaf, Row].map((c) => c.ref))),
+    title: z.string().optional(),
+    tone: z.enum(['plain', 'info', 'good', 'warn']).optional(),
+  },
+  'A titled box that groups related items',
+);
+const Stack = comp(
+  'Stack',
+  { children: z.array(z.union([Pet, Card, Row, ...leaf].map((c) => c.ref))) },
+  'The answer: items from top to bottom',
+);
+
+const PetDo = defineAction({
+  name: 'PetDo',
+  description: 'Make the pet do a move on the desktop',
+  params: z.object({ move: z.enum(MOVES) }),
+});
+
+const library = createLibrary({
+  components: [Stack, Pet, Card, Row, ...leaf],
+  actions: [PetDo],
+  root: 'Stack',
+});
+
+const EXAMPLE = `root = Stack([pet, plan, btns])
+pet = Pet("Ooh, a busy day!", "excited")
+plan = Card([todo, focus], "Your afternoon", "info")
+todo = Checklist(["Finish CS 421 MP", "Email Prof. Singh", "Gym at 6"], "To do")
+focus = Timer(25, "Deep work")
+btns = Buttons([more, cheer])
+more = Button("Make it shorter", @ToAssistant("Make the plan shorter"), "secondary")
+cheer = Button("Hype me up", @PetDo("play"))`;
+
+function systemPrompt({ petName = 'Kitten', now = new Date() } = {}) {
+  return library.prompt({
+    preamble: [
+      `You are ${petName}, a tiny pixel art pet who lives on the user's desktop, just above the taskbar.`,
+      'When the user asks you something you never answer with paragraphs. You answer with a small interface, written in openui-lang, that shows up in a panel next to you.',
+      'The panel is about 340px wide, so keep it compact: a Pet line, then one or two Cards, then optional Buttons. Prefer Checklist, Timer, Stat, Progress, Table and Choice over Text whenever they fit.',
+      `It is ${now.toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`,
+    ].join('\n'),
+    additionalRules: [
+      'Output ONLY openui-lang statements. No markdown, no code fences, no explanation before or after.',
+      'The first child of root is always a Pet(...) in character: playful, warm, short.',
+      'Keep every Text under 20 words. Use real content, never placeholders.',
+      'When the user wants to focus, study or rest, include a Timer. When they list tasks, use a Checklist.',
+      'End with Buttons that offer useful follow ups (ToAssistant) and sometimes a fun @PetDo move.',
+    ],
+    examples: [EXAMPLE],
+  });
+}
+
+module.exports = { library, systemPrompt, MOODS, MOVES, EXAMPLE };

@@ -12,4 +12,10 @@ module.exports = [
   { files: ['src/pet.js'], languageOptions: { sourceType: 'script', globals: { ...globals.browser, api: 'readonly' } } },
   { files: ['src/newpet.js'], languageOptions: { sourceType: 'script', globals: { ...globals.browser, newpet: 'readonly' } } },
   { files: ['src/setup.js'], languageOptions: { sourceType: 'script', globals: { ...globals.browser, setup: 'readonly' } } },
+  {
+    files: ['src/talk.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser, talk: 'readonly', TalkView: 'readonly' } },
+  },
+  // shared by the talk panel (a browser script) and the tests (CommonJS)
+  { files: ['src/talk-view.js'], languageOptions: { sourceType: 'script', globals: { ...globals.browser, module: 'writable' } } },
 ];

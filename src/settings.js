@@ -13,6 +13,11 @@ const DEFAULTS = {
   cfAccountId: '',
   cfToken: '',
   python: process.platform === 'win32' ? 'python' : 'python3',
+  // Pixpaw Talk: which model answers. 'demo' streams canned answers and needs no key.
+  talkProvider: 'demo',
+  talkBaseUrl: '',
+  talkModel: '',
+  talkKey: '',
 };
 
 // one shared object: modules read and change it in place, then call save()
@@ -52,28 +57,35 @@ function save() {
   } // Windows: antivirus can hold the file for a moment
 }
 
-// what the pet window may see: everything but the Cloudflare key
+// what the pet window may see: everything but the keys
 const publicSettings = () => {
-  const { cfToken, cfAccountId, ...rest } = settings;
+  const { cfToken, cfAccountId, talkKey, ...rest } = settings;
   return rest;
 };
 
-function cfCreds() {
-  if (!settings.cfAccountId || !settings.cfToken) return null;
+// secrets are stored encrypted with the OS keychain: 'enc:<base64>', or 'plain:<text>' when there is none
+function getSecret(name) {
+  const v = settings[name];
+  if (!v) return '';
   try {
-    const token = settings.cfToken.startsWith('enc:')
-      ? safeStorage.decryptString(Buffer.from(settings.cfToken.slice(4), 'base64'))
-      : settings.cfToken.slice(6); // 'plain:' when the OS has no keychain
-    return { accountId: settings.cfAccountId, token };
+    return v.startsWith('enc:') ? safeStorage.decryptString(Buffer.from(v.slice(4), 'base64')) : v.slice(6);
   } catch {
-    return null;
+    return '';
   }
 }
 
-function setCfToken(token) {
-  settings.cfToken = safeStorage.isEncryptionAvailable()
-    ? 'enc:' + safeStorage.encryptString(token).toString('base64')
-    : 'plain:' + token;
+function setSecret(name, value) {
+  settings[name] = safeStorage.isEncryptionAvailable()
+    ? 'enc:' + safeStorage.encryptString(value).toString('base64')
+    : 'plain:' + value;
 }
 
-module.exports = { settings, load, save, publicSettings, cfCreds, setCfToken };
+function cfCreds() {
+  if (!settings.cfAccountId || !settings.cfToken) return null;
+  const token = getSecret('cfToken');
+  return token ? { accountId: settings.cfAccountId, token } : null;
+}
+
+const setCfToken = (token) => setSecret('cfToken', token);
+
+module.exports = { settings, load, save, publicSettings, cfCreds, setCfToken, getSecret, setSecret };

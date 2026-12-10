@@ -35,6 +35,7 @@ let drag = null,
   zT = 0,
   zN = 0;
 let lastPos = '';
+let held = false; // the talk panel is open: stay put next to it
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -61,6 +62,21 @@ async function start() {
   });
   api.on('pet', (p) => setPet(p));
   api.on('say', (t) => (typeof t === 'string' ? say(t, 2.5) : say(t.text, t.secs)));
+  // Pixpaw Talk asks the pet to react: { say, secs, anim, sound, hold }
+  api.on('act', (a) => {
+    if ('hold' in a) {
+      held = !!a.hold;
+      if (held && state === 'walk') setState('sit', 3);
+    }
+    if (['drag', 'fall', 'land'].includes(state)) return;
+    if (a.say) say(a.say, a.secs || 3);
+    if (a.anim && pet.animations[a.anim]) {
+      if (state === 'sleep') setState('idle', 1);
+      play(a.anim);
+      setState('react', Math.min(a.secs || 2.5, 6));
+    }
+    if (a.sound) sound(a.sound);
+  });
   api.on('work-area', (a) => {
     area = a;
     clampX();
@@ -121,6 +137,7 @@ function setState(s, t = 0) {
 }
 
 function pickNext() {
+  if (held) return setState('sit', rand(3, 6));
   const r = Math.random();
   if (settings.roam && r < 0.55) {
     dir = Math.random() < 0.5 ? -1 : 1;
@@ -311,6 +328,9 @@ c.addEventListener('pointerup', async () => {
   vy = 0;
   setState('fall');
 });
+
+// double click: open the talk panel
+c.addEventListener('dblclick', () => api.talk());
 
 c.addEventListener('contextmenu', (e) => {
   e.preventDefault();
