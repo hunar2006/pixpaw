@@ -44,17 +44,26 @@ select {
   image-rendering: pixelated;
 }
 #tail {
+  /* a speech tail pointing down at the pet: an ink triangle with a paper one inside, over the bubble's border */
   position: absolute;
-  bottom: 6px;
+  bottom: 9px;
   left: var(--tail, 50%);
-  width: 18px;
+  width: 26px;
   height: 18px;
-  margin-left: -9px;
-  background: var(--paper);
-  border-right: var(--px) solid var(--ink);
-  border-bottom: var(--px) solid var(--ink);
-  transform: rotate(45deg);
-  box-shadow: 3px 3px 0 var(--ink);
+  margin-left: -13px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  z-index: 2;
+}
+#tail::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 0;
+  width: 16px;
+  height: 11px;
+  background: var(--paper2);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
 #head {

@@ -485,7 +485,8 @@ talk.init().then((i) => {
     o.textContent = v.label;
     $('provider').appendChild(o);
   }
-  q.placeholder = `ask ${i.petName.toLowerCase()} anything... (${i.hotkey})`;
+  q.placeholder = `ask ${i.petName.toLowerCase()} anything...`;
+  q.title = `Open me any time with ${i.hotkey}`;
   if (i.config.provider === 'demo') statusEl.textContent = 'Demo mode: canned answers. Tap * to connect a real model.';
   if (!lastRoot) starters();
   q.focus();
