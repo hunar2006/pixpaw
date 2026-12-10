@@ -143,6 +143,22 @@ function step(dt) {
         support = o;
       }
     }
+    // The ceiling and a fourth (or just tall) card can demand incompatible y positions.
+    // If there is a clear column beside the pile, fall there instead of entering the support.
+    if (support && floor < wa.y && !t.knocked) {
+      const others = order.filter((o) => o !== t && !o.held && !o.knocked && o.y + o.h > wa.y && o.y < wa.y + wa.height);
+      const slot = others
+        .flatMap((o) => [o.x - t.w, o.x + o.w])
+        .filter((x) => x >= wa.x && x + t.w <= wa.x + wa.width)
+        .sort((a, b) => Math.abs(a - t.x) - Math.abs(b - t.x))
+        .find((x) => others.every((o) => overlapX({ x, w: t.w }, o) <= 0));
+      if (slot !== undefined) {
+        t.x = slot;
+        t.vx = 0;
+        support = null;
+        floor = wa.y + wa.height - t.h;
+      }
+    }
     t.onFloor = false;
     t.support = null;
     if (t.y >= floor && !t.knocked) {
