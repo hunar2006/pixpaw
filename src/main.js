@@ -12,6 +12,8 @@ const aiJobs = require('./ai-jobs');
 const talk = require('./talk/session');
 
 if (!app.requestSingleInstanceLock()) app.quit();
+// Windows shows notifications (timer done, reminders) only for an app with an id; same as the build's appId
+if (process.platform === 'win32') app.setAppUserModelId('dev.hunar.pixpaw');
 
 // ---------- actions ----------
 
