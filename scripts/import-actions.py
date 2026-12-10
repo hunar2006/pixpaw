@@ -65,6 +65,19 @@ def shrink(mask, rgb):
                 continue
             out[y, x, :3] = np.median(rgb[y0:y1, x0:x1][mm], axis=0)
             out[y, x, 3] = 255
+    # paper showing between legs: small near white specks touching the outside become transparent
+    # (small only, so white pets with a thin outline gap keep their fur)
+    paper = (out[:, :, 3] > 0) & (out[:, :, :3].min(axis=2) >= 235)
+    lab, n = ndimage.label(paper)
+    near_out = ndimage.binary_dilation(out[:, :, 3] == 0) | np.pad(np.zeros((nh - 2, nw - 2), bool), 1, constant_values=True)
+    gap = np.zeros_like(paper)
+    for i in range(1, n + 1):
+        comp = lab == i
+        if comp.sum() <= 6 and (comp & near_out).any():
+            gap |= comp
+    out[gap] = 0
+    if os.environ.get('DEBUG_GAP'):
+        print('gap px', int(gap.sum()))
     return Image.fromarray(out, 'RGBA')
 
 rows = {}
