@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const DEFAULTS = {
-  pet: 'kitten',
+  pet: 'mango',
   size: 3,
   roam: true,
   sound: true,

@@ -1,0 +1,63 @@
+{
+  "format": "pixpaw-pet/1",
+  "name": "Pebble",
+  "cell": 64,
+  "facing": "right",
+  "animations": {
+    "idle": {
+      "row": 0,
+      "frames": 4,
+      "fps": 4
+    },
+    "walk": {
+      "row": 1,
+      "frames": 4,
+      "fps": 8
+    },
+    "sit": {
+      "row": 2,
+      "frames": 2,
+      "fps": 2
+    },
+    "sleep": {
+      "row": 3,
+      "frames": 4,
+      "fps": 1.5
+    },
+    "wave": {
+      "row": 4,
+      "frames": 6,
+      "fps": 8
+    },
+    "smile": {
+      "row": 5,
+      "frames": 6,
+      "fps": 10
+    },
+    "cry": {
+      "row": 6,
+      "frames": 4,
+      "fps": 7
+    },
+    "dragged": {
+      "row": 7,
+      "frames": 4,
+      "fps": 6
+    },
+    "fall": {
+      "row": 8,
+      "frames": 2,
+      "fps": 1
+    },
+    "play": {
+      "row": 9,
+      "frames": 6,
+      "fps": 10
+    },
+    "swat": {
+      "row": 10,
+      "frames": 6,
+      "fps": 14
+    }
+  }
+}

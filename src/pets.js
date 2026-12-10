@@ -25,7 +25,7 @@ function listPets() {
 
 function loadPet(id) {
   const pets = listPets();
-  const pid = pets[id] ? id : pets.kitten ? 'kitten' : Object.keys(pets)[0];
+  const pid = pets[id] ? id : pets.mango ? 'mango' : Object.keys(pets)[0];
   if (!pid) {
     dialog.showErrorBox(
       'No pets found',
@@ -91,7 +91,7 @@ async function importPack() {
 
 async function exportPack(petId) {
   const pets = listPets();
-  const pid = pets[petId] ? petId : 'kitten';
+  const pid = pets[petId] ? petId : pets.mango ? 'mango' : 'kitten';
   const r = await dialog.showOpenDialog({ title: 'Export pet pack to...', properties: ['openDirectory', 'createDirectory'] });
   if (r.canceled || !r.filePaths[0]) return;
   const dest = path.join(r.filePaths[0], pid);

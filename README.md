@@ -10,7 +10,10 @@ Free and open source (MIT). Quick pets are made entirely on your computer. AI pe
 - Clicks pass through everywhere except the pet itself
 - Small, medium and large sizes. Roam or stay still. Hide it from the tray
 - Pet packs: export your pet as a folder, share it, import other people's pets
-- Comes with a starter kitten
+- Comes with 14 ready made pets: Mango, Pepper, Snowball and Smokey the cats, Kenji the shiba, Honey the golden retriever, Noodle the dachshund, Frost the polar bear cub, Pebble the sea otter, Maple the red panda, Clover the bunny, Nugget the hamster, Bubbles the axolotl and Chill the capybara (right click → Pets to switch)
+
+![The 14 pets](docs/pets.png)
+
 - **Ask it anything** and it answers with a little interface instead of a wall of text: timers, checklists, choices, tables. Built on [OpenUI](https://openui.com)
 
 ![screenshot](docs/screenshot.png)
