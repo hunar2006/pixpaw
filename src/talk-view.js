@@ -10,6 +10,19 @@
 
   // a literal from the action AST: { k: 'Str', v } and friends
   const HATS = ['party', 'crown', 'santa', 'wizard', 'bow', 'flower', 'none'];
+  // DrawHat palette (the pet draws the same colors)
+  const PIXEL = {
+    W: '#ffffff',
+    K: '#1e161e',
+    R: '#e03131',
+    O: '#f08c28',
+    Y: '#ffd23f',
+    G: '#40c057',
+    L: '#74c0fc',
+    B: '#3b5bdb',
+    P: '#ff7eb6',
+    N: '#8b5a2b',
+  };
   const lit = (n) => (n && 'v' in n ? n.v : undefined);
 
   // Button actions arrive as AST: @ToAssistant("..."), @OpenUrl("..."), @PetDo("..."), or Action([...steps])
@@ -93,6 +106,32 @@
             off ? null : t('button', 'btn secondary', 'take it off', { ev: { kind: 'wear', item: 'none' } }),
           ],
           { ...extra, fx: { kind: 'wear', item: off ? 'none' : item, done: !node.partial } },
+        );
+      }
+      case 'DrawHat': {
+        // a pixel grid; it fills in row by row as the model streams it, and the pet wears it live
+        const rows = arr(p.rows)
+          .map(str)
+          .slice(0, 10)
+          .map((r) => r.slice(0, 12));
+        const cols = Math.max(1, ...rows.map((r) => r.length));
+        return h(
+          'div',
+          base('drawhat'),
+          [
+            h(
+              'div',
+              'pixels',
+              rows.flatMap((r, y) =>
+                [...r.padEnd(cols, '.')].map((ch, x) =>
+                  t('i', '', '', { key: `${key}.${y}.${x}`, attrs: { style: `background:${PIXEL[ch] || 'transparent'}` } }),
+                ),
+              ),
+              { attrs: { style: `grid-template-columns:repeat(${cols},8px)` } },
+            ),
+            t('span', 'wear-text', p.name ? `wearing: ${str(p.name)}` : 'a hat, drawn just for me'),
+          ],
+          { ...extra, fx: { kind: 'drawhat', rows, done: !node.partial, live: true } },
         );
       }
       case 'Reminder': {

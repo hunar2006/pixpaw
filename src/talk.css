@@ -599,3 +599,21 @@ select {
 .hat-none {
   opacity: 0.3;
 }
+
+.drawhat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 2px dashed var(--ink);
+  font-weight: 700;
+}
+.pixels {
+  display: grid;
+  gap: 0;
+  grid-auto-rows: 8px;
+}
+.pixels i {
+  width: 8px;
+  height: 8px;
+}

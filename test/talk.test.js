@@ -205,3 +205,13 @@ test('Wear puts a hat on the pet once, and none takes it off', () => {
   assert.deepStrictEqual(byClass(v, 'btn')[0].ev, { kind: 'wear', item: 'none' });
   assert.strictEqual(byClass(v, 'wear-text')[1].text, 'hat off');
 });
+
+test('DrawHat draws a pixel grid, fills in while streaming, and is a live effect', () => {
+  const sp = createStreamingParser(schema, 'Stack');
+  const src = 'root = Stack([h])\nh = DrawHat([".G.", "GWG", "GGG"], "frog")';
+  const mid = view(sp.set(src.slice(0, src.indexOf('"GGG"')), false).root, stateStore());
+  const end = view(sp.set(src, true).root, stateStore());
+  assert.ok(byClass(mid, 'drawhat').length === 1);
+  assert.strictEqual(all(end).filter((n) => n.tag === 'i').length, 9);
+  assert.deepStrictEqual(effects(end)[0], { key: 'h', kind: 'drawhat', rows: ['.G.', 'GWG', 'GGG'], done: true, live: true });
+});

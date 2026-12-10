@@ -340,6 +340,14 @@ function init() {
           ? { wear: 'none', say: 'hat off!', secs: 2 }
           : { wear: a.item, anim: 'smile', say: 'how do I look?', secs: 3, sound: 'smile' },
       );
+    } else if (a.kind === 'drawhat' && Array.isArray(a.rows)) {
+      // only palette letters, at most 10 x 12
+      const rows = a.rows.slice(0, 10).map((r) =>
+        String(r)
+          .slice(0, 12)
+          .replace(/[^WKROYGLBPN.]/g, '.'),
+      );
+      act({ wearGrid: rows, ...(a.done ? { anim: 'smile', say: 'how do I look?', secs: 3, sound: 'smile' } : {}) });
     } else if (a.kind === 'checklist-done') act({ say: 'all done! yay!', secs: 4, anim: 'play', sound: 'smile' });
   });
 

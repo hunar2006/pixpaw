@@ -41,7 +41,19 @@ let gotoX = null, // walking somewhere on purpose (to knock a card off the scree
   gotoFace = 0; // which way to face on arrival // an accessory an answer put on the pet (Wear), drawn on top of its head
 
 // tiny pixel hats, one character per pixel; each gets a dark outline when drawn
-const HAT_COLORS = { W: '#ffffff', P: '#ff7eb6', Y: '#ffd23f', R: '#e03131', B: '#3b5bdb', L: '#74c0fc', G: '#40c057' };
+const HAT_COLORS = {
+  W: '#ffffff',
+  P: '#ff7eb6',
+  Y: '#ffd23f',
+  R: '#e03131',
+  B: '#3b5bdb',
+  L: '#74c0fc',
+  G: '#40c057',
+  K: '#1e161e',
+  O: '#f08c28',
+  N: '#8b5a2b',
+};
+let customHat = null; // rows drawn by the model (DrawHat)
 const HATS = {
   party: ['...W...', '...P...', '..PYP..', '..PPP..', '.PYPYP.', '.PPPPP.', 'PYPYPYP'],
   crown: ['Y...Y...Y', 'YY.YYY.YY', 'YYYYYYYYY', 'YRYYLYYRY', 'YYYYYYYYY'],
@@ -52,7 +64,7 @@ const HATS = {
 };
 
 function drawHat(cell) {
-  const grid = HATS[hat];
+  const grid = hat === 'custom' ? customHat : HATS[hat];
   if (!grid) return;
   // find the top of the head in this frame: the first opaque row with body below it and no gap (so a floating
   // heart or sparkle above the head doesn't count), then center on the opaque pixels a few rows down
@@ -90,7 +102,7 @@ function drawHat(cell) {
   const w = grid[0].length * s,
     h = grid.length * s;
   const x0 = Math.round(sum / n - w / 2) + (hat === 'bow' || hat === 'flower' ? 4 * s : 0);
-  const y0 = Math.max(0, crown - h + s * 2) + s * (hat === 'bow' || hat === 'flower' ? 3 : 1);
+  const y0 = Math.max(0, crown - h + s) + s * (hat === 'bow' || hat === 'flower' ? 3 : 1);
   const each = (fn) => grid.forEach((row, gy) => [...row].forEach((ch, gx) => ch !== '.' && fn(x0 + gx * s, y0 + gy * s, ch)));
   ctx.fillStyle = '#1e161e';
   each((x, y) => ctx.fillRect(x - s, y - s, s * 3, s * 3)); // outline
@@ -148,6 +160,10 @@ async function start() {
       if (held && state === 'walk') setState('sit', 3);
     }
     if ('wear' in a) hat = HATS[a.wear] ? a.wear : null; // hats go on even mid drag
+    if (Array.isArray(a.wearGrid) && a.wearGrid.some((r) => /[^.]/.test(r))) {
+      customHat = a.wearGrid;
+      hat = 'custom';
+    }
     if (a.nap && !['drag', 'fall', 'land'].includes(state)) nap(a.nap);
     if ('goto' in a && !['drag', 'fall', 'land'].includes(state)) {
       napAfter = false;

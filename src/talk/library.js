@@ -63,7 +63,13 @@ const Wear = comp(
   'The pet puts on a pixel hat (none takes it off). For celebrations, holidays, wins, or when asked',
 );
 
-const leaf = [Text, List, Checklist, Stat, Progress, Table, Timer, Choice, Sticky, Reminder, Wear, Button, Buttons];
+const DrawHat = comp(
+  'DrawHat',
+  { rows: z.array(z.string()), name: z.string().optional() },
+  'Draw your own pixel hat or head accessory, which the pet puts on. rows: up to 10 strings of up to 12 letters, one letter per pixel, top row first. Colors: W white, K black, R red, O orange, Y yellow, G green, L light blue, B blue, P pink, N brown, . empty',
+);
+
+const leaf = [Text, List, Checklist, Stat, Progress, Table, Timer, Choice, Sticky, Reminder, Wear, DrawHat, Button, Buttons];
 const Row = comp(
   'Row',
   { children: z.array(z.union([Stat.ref, Progress.ref, Text.ref, Button.ref])) },
@@ -121,6 +127,7 @@ function systemPrompt({ petName = 'Kitten', now = new Date() } = {}) {
       'Keep every Text under 20 words. Use real content, never placeholders.',
       'When the user wants to focus, study or rest, include a Timer. When they list tasks, use a Checklist.',
       'When the user celebrates, mentions a holiday, or wins something, add a Wear hat (santa for Christmas).',
+      'When the user wants you to wear anything else (a frog, sunglasses, a tiny cake), draw it with DrawHat: chunky, symmetrical, outlined shapes read best.',
       'When the user says "remind me", use a Reminder. When they want to jot something down or remember it, use a Sticky. Never use these unasked.',
       'End with Buttons that offer useful follow ups (ToAssistant) and sometimes a fun @PetDo move.',
     ],

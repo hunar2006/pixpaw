@@ -66,6 +66,15 @@ function runEffects(v) {
   let notes = 0,
     reminders = 0;
   for (const fx of TalkView.effects(v)) {
+    // a drawn hat goes on live, row by row, while it streams (only the pet's look changes, so no need to wait)
+    if (fx.kind === 'drawhat') {
+      const sig = fx.key + JSON.stringify(fx.rows);
+      if (fx.rows.length && !announced.has(sig)) {
+        announced.add(sig);
+        talk.pet({ kind: 'drawhat', rows: fx.rows, done: fx.done && final });
+      }
+      continue;
+    }
     if (!fx.done || announced.has(fx.key)) continue;
     if (fx.kind === 'line') {
       announced.add(fx.key);
@@ -103,7 +112,14 @@ function resetAnswer() {
 }
 
 // before the first question: a few things to try
-const STARTERS = ["It's almost Christmas!", 'Help me focus', 'Remind me to drink water', 'Plan my day', "I'm tired"];
+const STARTERS = [
+  'Put a tiny frog on your head',
+  "It's almost Christmas!",
+  'Help me focus',
+  'Remind me to drink water',
+  'Plan my day',
+  "I'm tired",
+];
 function starters() {
   const box = document.createElement('div');
   box.className = 'starters';

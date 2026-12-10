@@ -27,6 +27,21 @@ card = Card([todo], "Just three things", "good")
 todo = Checklist(["Drink a glass of water", "Reply to one message", "Stretch for a minute"])`;
 
 const ANSWERS = [
+  {
+    match: /frog/i,
+    text: `root = Stack([pet, hat, btns])
+pet = Pet("Ribbit! Best hat ever", "playful")
+hat = DrawHat(["...G...G...", "..GWG.GWG..", "..GKG.GKG..", ".GGGGGGGGG.", "GGGGGGGGGGG", "GGRRRRRRRGG", ".GGGGGGGGG."], "a tiny frog")
+btns = Buttons([crown, off])
+crown = Button("Now a crown", @ToAssistant("crown me, I aced my exam"), "secondary")
+off = Button("Take it off", @ToAssistant("take off your hat"))`,
+  },
+  {
+    match: /take off/i,
+    text: `root = Stack([pet, hat])
+pet = Pet("Hat off, hair messy", "happy")
+hat = Wear("none")`,
+  },
   { match: /short walk/i, text: WALK },
   { match: /tiny to-?do/i, text: TINY },
   {
