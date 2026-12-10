@@ -16,7 +16,8 @@ const PANEL_W = 380,
   PANEL_H = 540;
 const schema = library.toJSONSchema();
 
-let panel = null,
+let hotkey = null,
+  panel = null,
   history = [],
   current = null,
   seq = 0;
@@ -49,6 +50,20 @@ function petName() {
   }
 }
 
+const petLine = (text, mood) => ({ say: short(String(text || '')), secs: 4, anim: MOOD_ANIM[mood] || 'smile', sound: 'smile' });
+
+// the first Pet(...) in a parsed tree
+function findPet(node) {
+  if (!node || typeof node !== 'object') return null;
+  if (node.typeName === 'Pet') return node;
+  for (const v of Object.values(node.props || {}))
+    for (const c of Array.isArray(v) ? v : [v]) {
+      const hit = findPet(c);
+      if (hit) return hit;
+    }
+  return null;
+}
+
 // ---------- config ----------
 
 function config() {
@@ -58,7 +73,7 @@ function config() {
     provider,
     baseUrl: settings.talkBaseUrl || d.baseUrl,
     model: settings.talkModel || d.model,
-    apiKey: store.getSecret('talkKey'),
+    apiKey: d.noKey ? '' : store.getSecret('talkKey'), // a saved key never goes to Ollama or the demo
   };
 }
 
@@ -69,11 +84,15 @@ function saveConfig({ provider, baseUrl, model, apiKey }) {
   if (provider !== 'demo' && !/^https?:\/\/\S+$/i.test(url))
     return { ok: false, error: 'The base URL should start with https://' };
   if (provider !== 'demo' && !(model || d.model)) return { ok: false, error: 'Type a model name.' };
+  // check everything before changing anything; a key belongs to the provider it was pasted for
+  const switched = provider !== settings.talkProvider;
+  const key = (apiKey || '').trim();
+  if (!d.noKey && !key && (switched || !store.getSecret('talkKey'))) return { ok: false, error: 'Paste your API key.' };
   settings.talkProvider = provider;
   settings.talkBaseUrl = url === d.baseUrl ? '' : url;
   settings.talkModel = (model || '').trim() === d.model ? '' : (model || '').trim();
-  if (apiKey) store.setSecret('talkKey', apiKey.trim());
-  if (!d.noKey && !store.getSecret('talkKey')) return { ok: false, error: 'Paste your API key.' };
+  if (key) store.setSecret('talkKey', key);
+  else if (switched) settings.talkKey = '';
   store.save();
   return { ok: true };
 }
@@ -85,24 +104,27 @@ function placement() {
   const wa = screen.getDisplayMatching(pb).workArea;
   const cx = pb.x + pb.width / 2;
   const x = Math.round(Math.min(Math.max(cx - PANEL_W / 2, wa.x + 4), wa.x + wa.width - PANEL_W - 4));
-  const y = Math.round(Math.max(wa.y + 4, pb.y - PANEL_H + 8));
-  return { x, y, tail: Math.round(Math.min(Math.max(cx - x, 30), PANEL_W - 30)) };
+  // short screens (a 1080p laptop at 150%) get a shorter panel, so it never covers the pet
+  const h = Math.round(Math.min(PANEL_H, Math.max(320, pb.y - wa.y + 4)));
+  const y = Math.round(Math.max(wa.y + 4, pb.y - h + 8));
+  return { x, y, h, tail: Math.round(Math.min(Math.max(cx - x, 30), PANEL_W - 30)) };
 }
 
 function openPanel() {
   const at = placement();
   if (panel && !panel.isDestroyed()) {
-    panel.setPosition(at.x, at.y);
+    panel.setBounds({ x: at.x, y: at.y, width: PANEL_W, height: at.h });
     panel.show();
     panel.focus();
     panel.webContents.focus(); // Windows: make sure typing lands in the box after a global hotkey
+    setTimeout(() => panel && !panel.isDestroyed() && !panel.isFocused() && panel.focus(), 200); // electron#2867
     panel.webContents.send('talk-tail', at.tail);
   } else {
     panel = new BrowserWindow({
       x: at.x,
       y: at.y,
       width: PANEL_W,
-      height: PANEL_H,
+      height: at.h,
       frame: false,
       transparent: true,
       resizable: false,
@@ -114,7 +136,13 @@ function openPanel() {
       show: false,
       backgroundColor: '#00000000',
       // timers keep exact time while the panel is hidden, and still finish on the dot
-      webPreferences: { preload: path.join(__dirname, '..', 'talk-preload.js'), backgroundThrottling: false },
+      webPreferences: {
+        preload: path.join(__dirname, '..', 'talk-preload.js'),
+        backgroundThrottling: false,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
     });
     panel.setAlwaysOnTop(true, 'screen-saver');
     // the panel only ever shows its own page; links go through talk-open-url
@@ -127,6 +155,7 @@ function openPanel() {
       panel.webContents.focus();
     });
     panel.on('closed', () => {
+      current?.abort();
       panel = null;
       act({ hold: false });
     });
@@ -136,6 +165,8 @@ function openPanel() {
 
 function closePanel() {
   current?.abort();
+  act({ say: '', secs: 0 }); // clear a leftover "hmm..."
+
   if (panel && !panel.isDestroyed()) panel.hide();
   act({ hold: false });
 }
@@ -148,7 +179,7 @@ function petMoved() {
     follow = null;
     if (!panel || panel.isDestroyed()) return;
     const at = placement();
-    panel.setPosition(at.x, at.y);
+    panel.setBounds({ x: at.x, y: at.y, width: PANEL_W, height: at.h }); // setBounds: setPosition drifts in size at 125%+ scaling
     panel.webContents.send('talk-tail', at.tail);
   }, 16);
 }
@@ -216,13 +247,27 @@ async function ask(text) {
       act({ say: 'oops, fixing it...', secs: 30, anim: 'sit' });
       const fixed = await run([...messages, { role: 'assistant', content: out.source }, { role: 'user', content: note }]);
       if (!fixed) return;
-      if (fixed.result.root) out = fixed;
-      else toPanel('talk-update', { id, root: out.result.root, meta: out.result.meta, source: out.source, done: true });
+      if (fixed.result.root) {
+        out = fixed;
+        // the panel already spoke the first try's line; say the fixed one
+        const pet = findPet(fixed.result.root);
+        act(pet ? petLine(pet.props.text, pet.props.mood) : { say: 'fixed it!', secs: 3, anim: 'smile' });
+      }
+    }
+    // final: desktop effects (hats, notes, reminders) may run now
+    toPanel('talk-update', { id, root: out.result.root, meta: out.result.meta, source: out.source, done: true, final: true });
+    if (!out.result.root) {
+      act({ say: 'hmm, I got confused', secs: 3, anim: 'cry' });
+      return;
     }
     history.push({ role: 'user', content: text }, { role: 'assistant', content: out.source });
-    if (!/\bPet\(/.test(out.source)) act({ say: 'ta-da!', secs: 2.5, anim: 'smile', sound: 'smile' });
+    if (!JSON.stringify(out.result.root).includes('"typeName":"Pet"'))
+      act({ say: 'ta-da!', secs: 2.5, anim: 'smile', sound: 'smile' });
   } catch (e) {
-    if (e.name === 'AbortError') return;
+    if (e.name === 'AbortError') {
+      act({ say: '', secs: 0 });
+      return;
+    }
     toPanel('talk-update', { id, root: null, source: '', done: true, error: friendlyError(e, cfg) });
     act({ say: 'oops...', secs: 3, anim: 'cry', sound: 'cry' });
   } finally {
@@ -232,7 +277,7 @@ async function ask(text) {
 
 function friendlyError(e, cfg) {
   const m = String(e.message || e);
-  if (/401|403/.test(m)) return `The ${PROVIDERS[cfg.provider].label} key was refused. Check it in settings (the gear).`;
+  if (/401|403/.test(m)) return `The ${PROVIDERS[cfg.provider].label} key was refused. Check it in settings (the * button).`;
   if (/404/.test(m)) return `Model "${cfg.model}" wasn't found. Check the model name in settings.`;
   if (/ECONNREFUSED|fetch failed/.test(m) && cfg.provider === 'ollama')
     return 'Ollama isn\'t running. Start it with "ollama serve".';
@@ -252,7 +297,7 @@ function init() {
       ),
       config: { provider: c.provider, baseUrl: c.baseUrl, model: c.model, hasKey: !!c.apiKey },
       petName: petName(),
-      hotkey: HOTKEY.replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl'),
+      hotkey: hotkey ? hotkey.replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl') : 'double click me',
     };
   });
   ipcMain.handle('talk-save-config', (_e, c) => saveConfig(c || {}));
@@ -262,15 +307,21 @@ function init() {
   ipcMain.on('talk-stop', () => current?.abort());
   ipcMain.on('talk-reset', () => {
     current?.abort();
+    seq++; // the panel skipped an id too, so the next answer lines up
     history = [];
   });
   ipcMain.on('talk-open-url', (_e, url) => {
-    if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
+    try {
+      const u = new URL(String(url));
+      if (u.protocol === 'https:' || u.protocol === 'http:') shell.openExternal(u.href);
+    } catch {
+      /* not a URL */
+    }
   });
   // what the answer asks the pet to do: a Pet line, a @PetDo button, a finished timer or checklist
   ipcMain.on('talk-pet', (_e, a) => {
     if (!a || typeof a !== 'object') return;
-    if (a.kind === 'line') act({ say: short(String(a.text || '')), secs: 4, anim: MOOD_ANIM[a.mood] || 'smile', sound: 'smile' });
+    if (a.kind === 'line') act(petLine(a.text, a.mood));
     else if (a.kind === 'move' && MOVES.includes(a.move))
       act({ anim: a.move, secs: 2.5, sound: a.move === 'cry' ? 'cry' : 'wave' });
     else if (a.kind === 'timer-done') {
@@ -293,7 +344,9 @@ function init() {
   ipcMain.handle('talk-remind', (_e, minutes, text) => desk.addReminder(minutes, String(text || '')));
   ipcMain.on('talk-cancel-reminder', (_e, id) => desk.cancelReminder(String(id)));
 
-  if (!globalShortcut.register(HOTKEY, togglePanel)) console.warn(`Pixpaw Talk: couldn't register ${HOTKEY}`);
+  // another app may own the hotkey; fall back to Ctrl+Alt+Space and tell the panel which one works
+  hotkey = [HOTKEY, 'CommandOrControl+Alt+Space'].find((k) => globalShortcut.register(k, togglePanel)) || null;
+  if (!hotkey) console.warn('Pixpaw Talk: no hotkey free; double click the pet instead');
   app.on('will-quit', () => globalShortcut.unregisterAll());
 }
 

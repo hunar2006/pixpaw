@@ -75,7 +75,7 @@ function drawHat(cell) {
   const w = grid[0].length * s,
     h = grid.length * s;
   const x0 = Math.round(sum / n - w / 2) + (hat === 'bow' || hat === 'flower' ? 4 * s : 0);
-  const y0 = top - h + s * (hat === 'bow' || hat === 'flower' ? 3 : 1);
+  const y0 = Math.max(s, top - h) + s * (hat === 'bow' || hat === 'flower' ? 3 : 1);
   const each = (fn) => grid.forEach((row, gy) => [...row].forEach((ch, gx) => ch !== '.' && fn(x0 + gx * s, y0 + gy * s, ch)));
   ctx.fillStyle = '#1e161e';
   each((x, y) => ctx.fillRect(x - s, y - s, s * 3, s * 3)); // outline
@@ -116,15 +116,16 @@ async function start() {
       held = !!a.hold;
       if (held && state === 'walk') setState('sit', 3);
     }
+    if ('wear' in a) hat = HATS[a.wear] ? a.wear : null; // hats go on even mid drag
     if (['drag', 'fall', 'land'].includes(state)) return;
     if (a.say) say(a.say, a.secs || 3);
+    else if ('say' in a) bubbleT = 0.001; // empty say: clear the bubble
     if (a.anim && pet.animations[a.anim]) {
       if (state === 'sleep') setState('idle', 1);
       play(a.anim);
       setState('react', Math.min(a.secs || 2.5, 6));
     }
     if (a.sound) sound(a.sound);
-    if ('wear' in a) hat = HATS[a.wear] ? a.wear : null;
   });
   api.on('work-area', (a) => {
     area = a;

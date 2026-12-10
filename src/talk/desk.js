@@ -18,6 +18,10 @@ const clean = (s, n) => String(s || '').slice(0, n);
 // ---------- sticky notes ----------
 
 function openNote(n) {
+  // a note saved on a monitor that's gone comes back on the nearest one
+  const wa = screen.getDisplayNearestPoint({ x: n.x, y: n.y }).workArea;
+  n.x = Math.min(Math.max(n.x, wa.x), wa.x + wa.width - NOTE_W);
+  n.y = Math.min(Math.max(n.y, wa.y), wa.y + wa.height - NOTE_H);
   const win = new BrowserWindow({
     x: n.x,
     y: n.y,
@@ -43,10 +47,15 @@ function openNote(n) {
     if (saved) Object.assign(saved, { x, y });
     store.save();
   });
+  win.on('closed', () => notes.delete(n.id));
   notes.set(n.id, win);
 }
 
+const MAX_NOTES = 12,
+  MAX_REMINDERS = 20;
+
 function addSticky(text, color) {
+  if (settings.talkStickies.length >= MAX_NOTES) return hooks.act({ say: 'no room for more notes!', secs: 3, anim: 'cry' });
   const pb = hooks.petBounds();
   const wa = pb ? screen.getDisplayMatching(pb).workArea : screen.getPrimaryDisplay().workArea;
   // fan new notes out along the top right, so they don't pile on each other
@@ -91,6 +100,7 @@ function schedule(r) {
 }
 
 function addReminder(minutes, text) {
+  if (settings.talkReminders.length >= MAX_REMINDERS) return null;
   const mins = Math.min(24 * 60, Math.max(0.1, Number(minutes) || 0));
   const r = { id: newId(), at: Date.now() + mins * 60000, text: clean(text, 140) || 'Reminder' };
   settings.talkReminders.push(r);

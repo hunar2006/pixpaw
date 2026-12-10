@@ -34,8 +34,10 @@ function setPet(id) {
 function setHidden(hidden) {
   settings.hidden = hidden;
   store.save();
-  if (hidden) petWindow().hide();
-  else petWindow().showInactive();
+  if (hidden) {
+    petWindow().hide();
+    talk.closePanel();
+  } else petWindow().showInactive();
   menu.refreshTray();
 }
 

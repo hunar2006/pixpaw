@@ -50,29 +50,58 @@ function draw() {
   runEffects(v);
 }
 
-// Each effect runs once, when its component has fully streamed in: the pet says its line, pins a sticky
-// note to the desktop, or sets a reminder. Desktop ones wait a beat so the pet's line is seen first.
-let spoke = false;
+// Each effect runs once. The pet says its line as soon as it has streamed in. Things that touch the desktop
+// (hats, sticky notes, reminders) wait for the final answer, after any repair pass, so they never double up,
+// and an answer can pin at most 2 notes and set at most 2 reminders.
+let spoke = false,
+  final = false,
+  effectTimers = [];
+function clearPendingEffects() {
+  for (const t of effectTimers) clearTimeout(t);
+  effectTimers = [];
+}
 function runEffects(v) {
+  let notes = 0,
+    reminders = 0;
   for (const fx of TalkView.effects(v)) {
     if (!fx.done || announced.has(fx.key)) continue;
-    announced.add(fx.key);
     if (fx.kind === 'line') {
+      announced.add(fx.key);
       if (!spoke) talk.pet({ kind: 'line', text: fx.text, mood: fx.mood });
       spoke = true;
-    } else if (fx.kind === 'wear') setTimeout(() => talk.pet({ kind: 'wear', item: fx.item }), 600);
-    else if (fx.kind === 'sticky') setTimeout(() => talk.sticky(fx.text, fx.color), 1500);
-    else if (fx.kind === 'reminder') {
+      continue;
+    }
+    if (!final) continue;
+    announced.add(fx.key);
+    if (fx.kind === 'wear') effectTimers.push(setTimeout(() => talk.pet({ kind: 'wear', item: fx.item }), 600));
+    else if (fx.kind === 'sticky' && ++notes <= 2) effectTimers.push(setTimeout(() => talk.sticky(fx.text, fx.color), 1500));
+    else if (fx.kind === 'reminder' && ++reminders <= 2) {
       const s = getState(fx.key, { id: null, cancelled: false });
-      setTimeout(async () => {
-        if (!s.cancelled) s.id = await talk.remind(fx.minutes, fx.text);
-      }, 1500);
+      effectTimers.push(
+        setTimeout(async () => {
+          if (s.cancelled) return;
+          const id = await talk.remind(fx.minutes, fx.text);
+          if (id && s.cancelled) talk.cancelReminder(id);
+          else s.id = id;
+        }, 1500),
+      );
     }
   }
 }
 
+// forget everything about the answer on screen
+function resetAnswer() {
+  clearPendingEffects();
+  pinRunningTimers();
+  states = new Map();
+  seen = new Set();
+  announced = new Set();
+  spoke = false;
+  final = false;
+}
+
 // before the first question: a few things to try
-const STARTERS = ['Plan my day', 'Help me focus', "I'm tired", 'Tell me a joke'];
+const STARTERS = ["It's almost Christmas!", 'Help me focus', 'Remind me to drink water', 'Plan my day', "I'm tired"];
 function starters() {
   const box = document.createElement('div');
   box.className = 'starters';
@@ -108,13 +137,10 @@ talk.on('talk-update', (u) => {
   if (u.id < latest) return; // an older answer that was cut off
   if (u.id > latest) {
     latest = u.id;
-    pinRunningTimers();
-    states = new Map();
-    seen = new Set();
-    announced = new Set();
-    spoke = false;
+    resetAnswer();
   }
   if (u.thinking) return thinking();
+  final = !!u.final;
   lastRoot = u.root;
   sourceEl.textContent = u.source || '';
   draw();
@@ -165,7 +191,7 @@ function onEvent(ev) {
     const wasAll = Array.from({ length: ev.count }, (_, i) => s.done[i]).every(Boolean);
     s.done[ev.i] = !s.done[ev.i];
     const all = Array.from({ length: ev.count }, (_, i) => s.done[i]).every(Boolean);
-    if (all && !wasAll) talk.pet({ kind: 'checklist-done' });
+    if (all && !wasAll && ev.complete) talk.pet({ kind: 'checklist-done' });
     draw();
   } else if (ev.kind === 'timer') {
     const s = states.get(ev.key);
@@ -187,7 +213,7 @@ function onEvent(ev) {
     if (s.id) talk.cancelReminder(s.id);
     draw();
   } else if (ev.kind === 'steps') {
-    for (const step of ev.steps) {
+    for (const step of ev.steps.slice(0, 4)) {
       if (step.type === 'url') talk.openUrl(step.url);
       else if (step.type === 'pet') talk.pet({ kind: 'move', move: step.move });
       else if (step.type === 'ask') {
@@ -204,8 +230,15 @@ function pinRunningTimers() {
   drawPinned();
 }
 
+// rebuilt only when timers come or go; the tick just updates the times, so the x buttons stay clickable
 function drawPinned() {
   const box = $('pinned');
+  if (box.children.length === pinned.length) {
+    pinned.forEach(
+      (p, i) => (box.children[i].querySelector('.pin-time').textContent = TalkView.fmt((p.endsAt - Date.now()) / 1000)),
+    );
+    return;
+  }
   box.replaceChildren(
     ...pinned.map((p, i) => {
       const row = document.createElement('div');
@@ -223,6 +256,7 @@ function drawPinned() {
       x.textContent = 'x';
       x.onclick = () => {
         pinned.splice(i, 1);
+        box.replaceChildren(); // force a rebuild
         drawPinned();
       };
       row.append(label, time, x);
@@ -263,10 +297,10 @@ setInterval(() => {
 $('close-btn').onclick = () => talk.close();
 $('new-btn').onclick = () => {
   talk.reset();
-  latest++;
-  pinRunningTimers();
-  states = new Map();
+  latest++; // main skips the same id, so a late update from the old answer is ignored
+  resetAnswer();
   lastRoot = null;
+  $('send').textContent = 'ask';
   askedEl.textContent = '';
   answerEl.replaceChildren();
   sourceEl.textContent = '';
@@ -281,7 +315,9 @@ $('src-btn').onclick = () => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') talk.close();
 });
-window.addEventListener('focus', () => q.focus());
+window.addEventListener('focus', () => {
+  if ($('settings').hidden) q.focus();
+});
 
 const HINTS = {
   nebius: 'Burn the Chat makers get $50 of free credits. Create a key at tokenfactory.nebius.com.',

@@ -3,10 +3,12 @@
 const { demoAnswer } = require('./demo');
 
 const PROVIDERS = {
+  // GLM 5.3 Flash: cheap and fast; it can reason, so thinking is turned off for a quick, clean stream
   nebius: {
     label: 'Nebius Token Factory',
     baseUrl: 'https://api.tokenfactory.nebius.com/v1',
-    model: 'meta-llama/Llama-3.3-70B-Instruct',
+    model: 'zai-org/GLM-5.3-Flash',
+    extra: { reasoning_effort: 'none' },
   },
   openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' },
   openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4.1-mini' },
@@ -19,8 +21,12 @@ const PROVIDERS = {
 // an unclosed <think> hides everything after it, and a half typed fence line is dropped.
 function cleanOpenUI(text) {
   let t = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '');
-  t = t.replace(/^\s*```[a-zA-Z-]*\s*$/gm, '').replace(/(^|\n)`{1,3}[a-zA-Z-]*$/, '$1');
-  const start = t.search(/^\s*root\s*=/m);
+  // inside a fence: keep only what's in it (chatter after the closing fence is dropped)
+  const fenced = t.match(/```[^\n]*\n([\s\S]*?)(?:\n```|$)/);
+  if (fenced) t = fenced[1].replace(/(^|\n)`{1,3}[^\n]*$/, '$1');
+  else t = t.replace(/(^|\n)`{1,3}[a-zA-Z-]*$/, '$1');
+  // start at the first statement, root or not (some models define parts before root)
+  const start = t.search(/^\s*[a-zA-Z_]\w*\s*=\s*[A-Z]\w*\(/m);
   return (start > 0 ? t.slice(start) : t).replace(/^\s+/, '');
 }
 
@@ -33,18 +39,40 @@ function readSSE(buffer, onDelta) {
     if (!line.startsWith('data:')) continue;
     const data = line.slice(5).trim();
     if (data === '[DONE]') continue;
+    let j;
     try {
-      const d = JSON.parse(data).choices?.[0]?.delta?.content;
-      if (d) onDelta(d);
+      j = JSON.parse(data);
     } catch {
-      /* keep-alive or a provider comment */
+      continue; // keep-alive or a provider comment
     }
+    if (j.error) throw new Error(j.error.message || JSON.stringify(j.error).slice(0, 200)); // mid-stream provider error
+    const d = j.choices?.[0]?.delta?.content;
+    if (d) onDelta(d);
   }
   return rest;
 }
 
-async function streamChat({ provider, baseUrl, apiKey, model, messages, signal, onText }) {
+async function streamChat({ provider, baseUrl, apiKey, model, messages, signal, onText, timeoutMs = 45000 }) {
   if (provider === 'demo') return demoAnswer(messages, { signal, onText });
+  // give up if the server goes quiet: no first byte or no new chunk for timeoutMs
+  const quiet = new AbortController();
+  let timer = setTimeout(() => quiet.abort(), timeoutMs);
+  const poke = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => quiet.abort(), timeoutMs);
+  };
+  const both = AbortSignal.any([signal, quiet.signal].filter(Boolean));
+  try {
+    return await streamOpenAI({ provider, baseUrl, apiKey, model, messages, signal: both, onText, poke });
+  } catch (e) {
+    if (quiet.signal.aborted && !signal?.aborted) throw new Error('The model timed out. Try again?', { cause: e });
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function streamOpenAI({ provider, baseUrl, apiKey, model, messages, signal, onText, poke }) {
   const url = baseUrl.replace(/\/+$/, '') + '/chat/completions';
   const headers = { 'Content-Type': 'application/json' };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
@@ -52,7 +80,7 @@ async function streamChat({ provider, baseUrl, apiKey, model, messages, signal, 
     method: 'POST',
     headers,
     signal,
-    body: JSON.stringify({ model, messages, stream: true, temperature: 0.4, max_tokens: 1200 }),
+    body: JSON.stringify({ model, messages, stream: true, temperature: 0.3, max_tokens: 2000, ...PROVIDERS[provider]?.extra }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
@@ -61,13 +89,22 @@ async function streamChat({ provider, baseUrl, apiKey, model, messages, signal, 
   const decoder = new TextDecoder();
   let buf = '',
     full = '';
+  if (!/event-stream/.test(res.headers.get('content-type') || '')) {
+    // a server that ignored stream: true and sent one JSON answer
+    const j = await res.json().catch(() => null);
+    const text = j?.choices?.[0]?.message?.content || '';
+    if (!text) throw new Error('The server sent an empty answer.');
+    onText(text);
+    return text;
+  }
   for await (const chunk of res.body) {
+    poke();
     buf = readSSE(buf + decoder.decode(chunk, { stream: true }), (d) => {
       full += d;
       onText(full);
     });
   }
-  readSSE(buf + '\n', (d) => {
+  readSSE(buf + decoder.decode() + '\n', (d) => {
     full += d;
     onText(full);
   });

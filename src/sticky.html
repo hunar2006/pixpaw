@@ -64,9 +64,9 @@
           bold 11px ui-monospace,
           monospace;
         cursor: pointer;
-        opacity: 0;
+        opacity: 0.45; /* always findable: a drag region can swallow :hover on Windows */
       }
-      #note:hover #x {
+      #x:hover {
         opacity: 1;
       }
       @keyframes drop {

@@ -9,6 +9,7 @@
   const t = (tag, cls, text, extra) => ({ tag, cls: cls || '', text: str(text), kids: [], ...extra });
 
   // a literal from the action AST: { k: 'Str', v } and friends
+  const HATS = ['party', 'crown', 'santa', 'wizard', 'bow', 'flower', 'none'];
   const lit = (n) => (n && 'v' in n ? n.v : undefined);
 
   // Button actions arrive as AST: @ToAssistant("..."), @OpenUrl("..."), @PetDo("..."), or Action([...steps])
@@ -81,6 +82,7 @@
       }
       case 'Wear': {
         const item = str(p.item);
+        if (item && !HATS.includes(item)) return null; // a hat we can't draw (or one still being typed)
         const off = item === 'none' || !item;
         return h(
           'div',
@@ -141,7 +143,7 @@
                 [t('span', 'box', s.done[i] ? 'x' : ''), t('span', 'label', it)],
                 {
                   key: `${key}.${i}`,
-                  ev: { kind: 'check', key, i, count: items.length },
+                  ev: { kind: 'check', key, i, count: items.length, complete: !node.partial },
                 },
               ),
             ),
@@ -239,11 +241,16 @@
           ],
           extra,
         );
-      case 'Button':
-        return t('button', base(`btn ${str(p.variant) || 'primary'}`), p.label, {
+      case 'Button': {
+        const steps = actionSteps(p.action, str(p.label));
+        const url = steps.find((st) => st.type === 'url')?.url;
+        // a link button says where it goes, so a label can't hide the address
+        return t('button', base(`btn ${str(p.variant) || 'primary'}`), url ? `${str(p.label)} ↗` : p.label, {
           ...extra,
-          ev: { kind: 'steps', steps: actionSteps(p.action, str(p.label)) },
+          attrs: url ? { title: url } : undefined,
+          ev: { kind: 'steps', steps },
         });
+      }
       case 'Buttons':
         return h('div', base('btns'), kids(p.buttons), extra);
       default:

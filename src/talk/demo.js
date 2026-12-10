@@ -7,10 +7,32 @@ function daysToChristmas(now = new Date()) {
   return Math.ceil((xmas - now) / 86400000);
 }
 
+const JOKES = [
+  ['Why did the cat sit on the computer?', 'To keep an eye on the mouse.'],
+  ['What do cats eat for breakfast?', 'Mice Krispies.'],
+  ['Why are cats bad at video games?', 'They have nine lives but zero patience.'],
+  ["What is a cat's favorite color?", 'Purr-ple.'],
+];
+let jokeN = 0;
+
+// follow ups from the tired answer's choices
+const WALK = `root = Stack([pet, card])
+pet = Pet("Fresh air time!", "happy")
+card = Card([steps, t], "10 minute walk", "good")
+steps = List(["Shoes on, phone on silent", "Walk to the end of the block and back", "Look at something far away", "Drink water when you're back"], true)
+t = Timer(10, "Walk")`;
+const TINY = `root = Stack([pet, card])
+pet = Pet("Tiny steps count!", "happy")
+card = Card([todo], "Just three things", "good")
+todo = Checklist(["Drink a glass of water", "Reply to one message", "Stretch for a minute"])`;
+
 const ANSWERS = [
+  { match: /short walk/i, text: WALK },
+  { match: /tiny to-?do/i, text: TINY },
   {
     match: /christmas|holiday|santa|december|winter/i,
-    text: `root = Stack([pet, hat, card, btns])
+    get text() {
+      return `root = Stack([pet, hat, card, btns])
 pet = Pet("Ho ho ho!", "excited")
 hat = Wear("santa")
 card = Card([days, todo], "Holiday mode", "good")
@@ -18,7 +40,8 @@ days = Stat("Days to Christmas", "${daysToChristmas()}")
 todo = Checklist(["Buy gifts", "Call family", "Finish finals first"], "Before the break")
 btns = Buttons([crown, off])
 crown = Button("Try the crown", @ToAssistant("I aced my exam, crown me"), "secondary")
-off = Button("Dance!", @PetDo("play"))`,
+off = Button("Dance!", @PetDo("play"))`;
+    },
   },
   {
     match: /crown|aced|birthday|won|party/i,
@@ -60,14 +83,17 @@ todo = Checklist(["Finish the MP", "Gym at 6"])`,
   },
   {
     match: /joke/i,
-    text: `root = Stack([pet, card, btns])
+    get text() {
+      const [q, a] = JOKES[jokeN++ % JOKES.length];
+      return `root = Stack([pet, card, btns])
 pet = Pet("Hehe, listen to this", "playful")
 card = Card([q, a], "Joke time")
-q = Text("Why did the cat sit on the computer?", "big")
-a = Text("To keep an eye on the mouse.")
+q = Text("${q}", "big")
+a = Text("${a}")
 btns = Buttons([again, dance])
 again = Button("Another one", @ToAssistant("Tell me another joke"), "secondary")
-dance = Button("Do a dance", @PetDo("play"))`,
+dance = Button("Do a dance", @PetDo("play"))`;
+    },
   },
   {
     match: /focus|study|pomodoro|work|exam|final/i,

@@ -115,6 +115,7 @@ function systemPrompt({ petName = 'Kitten', now = new Date() } = {}) {
     ].join('\n'),
     additionalRules: [
       'Output ONLY openui-lang statements. No markdown, no code fences, no explanation before or after.',
+      'The very first line is root = Stack([...]).',
       'The first child of root is always a Pet(...) in character: playful, warm, short.',
       'Keep every Text under 20 words. Use real content, never placeholders.',
       'When the user wants to focus, study or rest, include a Timer. When they list tasks, use a Checklist.',

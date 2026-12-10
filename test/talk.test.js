@@ -73,7 +73,7 @@ tb = Table(["x", "y"], [["1", "2"], ["3", "4"]])
 ch = Choice("Pick", ["one", "two"])`);
   const v = view(r.root, st);
   assert.strictEqual(byClass(v, 'check-item').length, 2);
-  assert.deepStrictEqual(byClass(v, 'check-item')[1].ev, { kind: 'check', key: 'todo', i: 1, count: 2 });
+  assert.deepStrictEqual(byClass(v, 'check-item')[1].ev, { kind: 'check', key: 'todo', i: 1, count: 2, complete: true });
   assert.strictEqual(byClass(v, 'timer-time')[0].text, '2:00');
   assert.strictEqual(byClass(v, 'stat-value')[0].text, '2');
   assert.match(byClass(byClass(v, 'progress')[0], 'fill')[0].attrs.style, /width:100%/); // 150 is clamped
@@ -132,10 +132,15 @@ test('unknown components and junk are skipped, not drawn', () => {
 });
 
 test('cleanOpenUI strips fences, thinking and chatter before root', () => {
-  assert.strictEqual(cleanOpenUI('```openui\nroot = Stack([])\n```'), 'root = Stack([])\n');
+  assert.strictEqual(cleanOpenUI('```openui\nroot = Stack([])\n```'), 'root = Stack([])');
   assert.strictEqual(cleanOpenUI('<think>hmm</think>\nSure! Here:\nroot = Stack([a])'), 'root = Stack([a])');
   assert.strictEqual(cleanOpenUI('<think>still thinking about root = '), '');
   assert.strictEqual(cleanOpenUI('root = Stack([a])\n``'), 'root = Stack([a])\n');
+  assert.strictEqual(cleanOpenUI('pet = Pet("Hi")\nroot = Stack([pet])'), 'pet = Pet("Hi")\nroot = Stack([pet])');
+  assert.strictEqual(
+    cleanOpenUI('```openui\nroot = Stack([pet])\npet = Pet("Hi")\n```\nHope that helps!'),
+    'root = Stack([pet])\npet = Pet("Hi")',
+  );
 });
 
 test('readSSE pulls text deltas out of a chat completion stream, across chunk boundaries', () => {
@@ -145,6 +150,7 @@ test('readSSE pulls text deltas out of a chat completion stream, across chunk bo
   const rest = readSSE(a, add);
   readSSE(rest + 'ta":{"content":"Stack([])"}}]}\n\ndata: [DONE]\n', add);
   assert.strictEqual(out, 'root = Stack([])');
+  assert.throws(() => readSSE('data: {"error":{"message":"rate limited"}}\n', add), /rate limited/);
 });
 
 test('demo answers are picked by keyword and stream to the full text', async () => {
