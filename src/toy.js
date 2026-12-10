@@ -1,0 +1,101 @@
+// One answer card living on the desktop: draws it with TalkView, runs its timer and checklist,
+// and turns mouse drags into pick up and throw.
+const id = new URLSearchParams(location.search).get('id');
+const box = document.getElementById('toy');
+let root = null,
+  states = new Map();
+
+const getState = (key, init) => {
+  if (!states.has(key)) states.set(key, structuredClone(init));
+  return states.get(key);
+};
+
+function build(v) {
+  const el = document.createElement(v.tag);
+  if (v.cls) el.className = v.cls.replace(/\bpartial\b/g, '');
+  if (v.text) el.textContent = v.text;
+  for (const [k, val] of Object.entries(v.attrs || {})) el.setAttribute(k, val);
+  if (v.tag === 'button') el.type = 'button';
+  if (v.ev) el.addEventListener('click', () => onEvent(v.ev));
+  for (const k of v.kids) el.appendChild(build(k));
+  return el;
+}
+
+function draw() {
+  const v = TalkView.view(root, getState);
+  box.replaceChildren(...(v ? [build(v)] : []));
+  const r = box.getBoundingClientRect();
+  toy.size(id, Math.ceil(r.width) + 4, Math.ceil(r.height) + 4);
+}
+
+function onEvent(ev) {
+  if (ev.kind === 'check') {
+    const s = getState(ev.key, { done: [] });
+    const was = Array.from({ length: ev.count }, (_, i) => s.done[i]).every(Boolean);
+    s.done[ev.i] = !s.done[ev.i];
+    if (!was && Array.from({ length: ev.count }, (_, i) => s.done[i]).every(Boolean)) toy.pet({ kind: 'checklist-done' });
+  } else if (ev.kind === 'timer') {
+    const s = states.get(ev.key);
+    if (!s) return;
+    if (ev.op === 'reset') Object.assign(s, { left: s.total, running: false });
+    else if (s.running) Object.assign(s, { left: (s.endsAt - Date.now()) / 1000, running: false });
+    else {
+      if (s.left <= 0) s.left = s.total;
+      Object.assign(s, { running: true, endsAt: Date.now() + s.left * 1000 });
+    }
+  } else if (ev.kind === 'steps') {
+    for (const st of ev.steps.slice(0, 4)) {
+      if (st.type === 'url') toy.openUrl(st.url);
+      else if (st.type === 'pet') toy.pet({ kind: 'move', move: st.move });
+      else if (st.type === 'ask') {
+        toy.ask(st.message);
+        break;
+      }
+    }
+  }
+  draw();
+}
+
+setInterval(() => {
+  let done = false;
+  for (const [key, s] of states) {
+    if (!s.running) continue;
+    s.left = (s.endsAt - Date.now()) / 1000;
+    if (s.left <= 0) {
+      Object.assign(s, { left: 0, running: false });
+      toy.pet({ kind: 'timer-done', label: s.label });
+      done = true;
+      continue;
+    }
+    const el = document.querySelector(`[data-timer="${CSS.escape(key)}"]`);
+    if (el) el.textContent = TalkView.fmt(s.left);
+    const fill = el?.parentElement.querySelector('.timer-bar .fill');
+    if (fill) fill.style.width = `${(1 - s.left / s.total) * 100}%`;
+  }
+  if (done) draw();
+}, 250);
+
+// drag anywhere that isn't a button to pick it up; let go mid swing to throw it
+let held = false;
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || e.target.closest('button')) return;
+  held = true;
+  document.body.classList.add('held');
+  document.body.setPointerCapture(e.pointerId);
+  toy.grab(id, e.screenX, e.screenY);
+});
+document.addEventListener('pointermove', (e) => held && toy.drag(id, e.screenX, e.screenY));
+document.addEventListener('pointerup', () => {
+  if (!held) return;
+  held = false;
+  document.body.classList.remove('held');
+  toy.release(id);
+});
+document.getElementById('x').onclick = () => toy.close(id);
+
+toy.get(id).then((d) => {
+  if (!d) return;
+  root = d.root;
+  states = new Map(Object.entries(d.states || {}));
+  draw();
+});

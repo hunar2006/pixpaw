@@ -7,7 +7,7 @@ const { defineComponent, defineAction, createLibrary, action } = require('@openu
 const comp = (name, props, description) => defineComponent({ name, props: z.object(props), description, component: null });
 
 const MOODS = ['happy', 'excited', 'sad', 'sleepy', 'playful', 'proud', 'curious'];
-const MOVES = ['wave', 'smile', 'play', 'cry', 'sit', 'sleep'];
+const MOVES = ['wave', 'smile', 'play', 'cry', 'sit', 'sleep', 'knock'];
 
 const Pet = comp(
   'Pet',
@@ -86,7 +86,7 @@ const Stack = comp(
 
 const PetDo = defineAction({
   name: 'PetDo',
-  description: 'Make the pet do a move on the desktop',
+  description: 'Make the pet do a move on the desktop; knock = bat a dropped card off the screen',
   params: z.object({ move: z.enum(MOVES) }),
 });
 

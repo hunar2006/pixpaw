@@ -10,6 +10,7 @@ const { settings } = store;
 const { petWindow } = require('../windows');
 const { loadPet } = require('../pets');
 const desk = require('./desk');
+const toys = require('./toys');
 
 const HOTKEY = 'CommandOrControl+Shift+Space';
 const PANEL_W = 380,
@@ -33,7 +34,7 @@ const MOOD_ANIM = {
   proud: 'wave',
   curious: 'wave',
 };
-const MOVES = ['wave', 'smile', 'play', 'cry', 'sit', 'sleep'];
+const MOVES = ['wave', 'smile', 'play', 'cry', 'sit', 'sleep', 'knock'];
 const short = (s, n = 28) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 
 // { say, secs, anim, sound, hold } to the pet window
@@ -322,7 +323,9 @@ function init() {
   ipcMain.on('talk-pet', (_e, a) => {
     if (!a || typeof a !== 'object') return;
     if (a.kind === 'line') act(petLine(a.text, a.mood));
-    else if (a.kind === 'move' && MOVES.includes(a.move))
+    else if (a.kind === 'move' && a.move === 'knock') {
+      if (!toys.knockNow()) act({ say: 'nothing to knock!', secs: 2, anim: 'cry' });
+    } else if (a.kind === 'move' && MOVES.includes(a.move))
       act({ anim: a.move, secs: 2.5, sound: a.move === 'cry' ? 'cry' : 'wave' });
     else if (a.kind === 'timer-done') {
       act({ say: "time's up!", secs: 5, anim: 'play', sound: 'warn' });
@@ -338,6 +341,26 @@ function init() {
   });
 
   desk.init({ act, petName, petBounds: () => petWindow()?.getBounds() });
+  toys.init({
+    act,
+    petBounds: () => petWindow()?.getBounds(),
+    panelOpen: () => !!(panel && !panel.isDestroyed() && panel.isVisible()),
+    ask: (text) => {
+      openPanel();
+      // the panel page may still be loading; ask once it can hear us
+      const go = () => toPanel('talk-asked', text);
+      if (panel.webContents.isLoading()) panel.webContents.once('did-finish-load', go);
+      else go();
+    },
+  });
+  ipcMain.on('talk-drop', (_e, items) => {
+    if (!Array.isArray(items)) return;
+    closePanel();
+    // lowest card first, so the ones above it land on top
+    const list = items.slice(0, 4).sort((a, b) => (b.rect?.y || 0) - (a.rect?.y || 0));
+    list.forEach((it, i) => setTimeout(() => toys.spawn(it), i * 120));
+    act({ say: 'wheee!', secs: 2, anim: 'play', hold: false });
+  });
   ipcMain.on('talk-sticky', (_e, text, color) => {
     if (typeof text === 'string' && text.trim()) desk.addSticky(text, color);
   });

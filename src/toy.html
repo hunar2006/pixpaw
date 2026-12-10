@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <title>Toy</title>
+    <link rel="stylesheet" href="talk.css" />
+    <style>
+      body {
+        cursor: grab;
+      }
+      body.held {
+        cursor: grabbing;
+      }
+      #toy {
+        position: absolute;
+        top: 0;
+        left: 0;
+        padding: 2px 8px 8px 2px;
+        width: max-content;
+        max-width: 340px;
+      }
+      #toy > * {
+        width: 300px;
+        background: #fff;
+      }
+      #toy > .card,
+      #toy > .timer,
+      #toy > .checklist,
+      #toy > .choice,
+      #toy > .stat,
+      #toy > .progress,
+      #toy > .row,
+      #toy > .table,
+      #toy > .text,
+      #toy > .list {
+        padding: 8px;
+        border: 3px solid var(--ink);
+        box-shadow: 4px 4px 0 var(--ink);
+      }
+      #toy > .card {
+        padding: 8px;
+      }
+      #x {
+        position: absolute;
+        top: -2px;
+        right: 4px;
+        opacity: 0.5;
+      }
+      #x:hover {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="toy"></div>
+    <button id="x" class="icon" title="Put it away">x</button>
+    <script src="talk-view.js"></script>
+    <script src="toy.js"></script>
+  </body>
+</html>

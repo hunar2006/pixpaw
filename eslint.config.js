@@ -16,6 +16,10 @@ module.exports = [
     files: ['src/talk.js'],
     languageOptions: { sourceType: 'script', globals: { ...globals.browser, talk: 'readonly', TalkView: 'readonly' } },
   },
+  {
+    files: ['src/toy.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser, toy: 'readonly', TalkView: 'readonly' } },
+  },
   { files: ['src/sticky.js'], languageOptions: { sourceType: 'script', globals: { ...globals.browser, sticky: 'readonly' } } },
   // shared by the talk panel (a browser script) and the tests (CommonJS)
   { files: ['src/talk-view.js'], languageOptions: { sourceType: 'script', globals: { ...globals.browser, module: 'writable' } } },

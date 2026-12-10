@@ -18,6 +18,7 @@ let info = null,
 const setTail = (px) => document.documentElement.style.setProperty('--tail', `${px}px`);
 setTail(Number(new URLSearchParams(location.search).get('tail')) || 190);
 talk.on('talk-tail', setTail);
+talk.on('talk-asked', (text) => ask(text)); // a button on a dropped card asked something
 
 // ---------- drawing ----------
 
@@ -37,6 +38,7 @@ function build(v) {
   for (const [k, val] of Object.entries(v.attrs || {})) el.setAttribute(k, val);
   if (v.tag === 'button') el.type = 'button';
   if (v.ev) el.addEventListener('click', () => onEvent(v.ev));
+  if (v.key) el.dataset.key = v.key;
   for (const k of v.kids) el.appendChild(build(k));
   return el;
 }
@@ -295,6 +297,46 @@ setInterval(() => {
 // ---------- header buttons and settings ----------
 
 $('close-btn').onclick = () => talk.close();
+
+// drop: every card of the answer falls out of the panel onto the desktop as a live toy (with its timer
+// and ticks), and the panel closes. The cat takes it from there.
+const DROPPABLE = ['Card', 'Timer', 'Checklist', 'Choice', 'Stat', 'Progress', 'Row', 'Table', 'Text', 'List'];
+function keysIn(node, out = new Set()) {
+  if (!node || typeof node !== 'object') return out;
+  if (node.componentId) out.add(node.componentId);
+  for (const v of Object.values(node.props || {})) for (const c of Array.isArray(v) ? v : [v]) keysIn(c, out);
+  return out;
+}
+$('drop-btn').onclick = () => {
+  const items = [];
+  for (const node of lastRoot?.props?.children || []) {
+    if (!node || !DROPPABLE.includes(node.typeName) || node.partial) continue;
+    const el = node.componentId && answerEl.querySelector(`[data-key="${CSS.escape(node.componentId)}"]`);
+    const r = el?.getBoundingClientRect();
+    const keys = keysIn(node);
+    const own = [...states].filter(([k]) => keys.has(k));
+    for (const [k] of own) states.delete(k); // the toy runs these now
+    items.push({
+      root: node,
+      states: Object.fromEntries(own),
+      rect: r ? { x: window.screenX + r.left, y: window.screenY + r.top, width: r.width, height: r.height } : null,
+    });
+  }
+  if (!items.length) {
+    statusEl.className = '';
+    statusEl.textContent = 'Nothing to drop yet. Ask me something first!';
+    return;
+  }
+  talk.drop(items);
+  latest++;
+  talk.reset();
+  resetAnswer();
+  lastRoot = null;
+  askedEl.textContent = '';
+  sourceEl.textContent = '';
+  statusEl.textContent = '';
+  starters();
+};
 $('new-btn').onclick = () => {
   talk.reset();
   latest++; // main skips the same id, so a late update from the old answer is ignored

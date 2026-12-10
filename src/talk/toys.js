@@ -1,0 +1,231 @@
+// Toys: answer cards dropped out of the panel onto the desktop. Each is its own little window that falls,
+// bounces and slides with simple physics, keeps working (timers tick, checklists tick), can be picked up
+// and thrown, and every so often the cat walks over and knocks one off the screen, like a cat does.
+const { BrowserWindow, ipcMain, screen } = require('electron');
+const path = require('path');
+
+const GRAVITY = 2600; // px/s²
+const MAX_TOYS = 6;
+const toys = new Map(); // id -> toy
+let loop = null,
+  nextKnock = 0,
+  knock = null, // { id, dir } while the cat walks over
+  hooks = { act: () => {}, petBounds: () => null, panelOpen: () => false, ask: () => {} },
+  seq = 0;
+
+// the screen a toy is over (its work area: the floor is the top of the taskbar)
+const areaOf = (t) => screen.getDisplayNearestPoint({ x: Math.round(t.x + t.w / 2), y: Math.round(t.y + t.h / 2) }).workArea;
+const allBounds = () => {
+  const ds = screen.getAllDisplays().map((d) => d.bounds);
+  return {
+    left: Math.min(...ds.map((b) => b.x)),
+    right: Math.max(...ds.map((b) => b.x + b.width)),
+    bottom: Math.max(...ds.map((b) => b.y + b.height)),
+  };
+};
+
+function spawn({ root, states, rect }) {
+  if (toys.size >= MAX_TOYS) remove([...toys.keys()][0]);
+  const id = `toy${++seq}`;
+  const w = Math.max(120, Math.round(rect?.width || 300)) + 12,
+    h = Math.max(60, Math.round(rect?.height || 160)) + 12;
+  const t = { id, x: Math.round(rect?.x ?? 200), y: Math.round(rect?.y ?? 200), w, h, vx: (Math.random() - 0.5) * 120, vy: -80 };
+  // start above any card it overlaps, so it lands on top of it instead of falling through
+  for (const o of toys.values())
+    if (Math.min(t.x + w, o.x + o.w) - Math.max(t.x, o.x) > 24 && t.y + h > o.y && t.y < o.y + o.h) t.y = o.y - h - 20;
+  t.win = new BrowserWindow({
+    x: t.x,
+    y: t.y,
+    width: w,
+    height: h,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    focusable: false,
+    alwaysOnTop: true,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'toy-preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+  t.win.setAlwaysOnTop(true, 'screen-saver');
+  t.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  t.win.webContents.on('will-navigate', (e) => e.preventDefault());
+  t.win.loadFile(path.join(__dirname, '..', 'toy.html'), { query: { id } });
+  t.win.on('closed', () => toys.delete(id));
+  t.data = { root, states };
+  toys.set(id, t);
+  startLoop();
+  // the first knock comes soon after the first drop, so the demo doesn't wait
+  if (!nextKnock || nextKnock - Date.now() > 9000) nextKnock = Date.now() + 6000 + Math.random() * 3000;
+  return id;
+}
+
+function remove(id) {
+  const t = toys.get(id);
+  toys.delete(id);
+  if (knock?.id === id) knock = null;
+  if (t && !t.win.isDestroyed()) t.win.close();
+}
+
+// ---------- physics ----------
+
+function step(dt) {
+  const outer = allBounds();
+  for (const t of toys.values()) {
+    if (t.held || t.win.isDestroyed()) continue;
+    const wa = areaOf(t);
+    const prevBottom = t.y + t.h;
+    t.vy += GRAVITY * dt;
+    t.x += t.vx * dt;
+    t.y += t.vy * dt;
+    // the floor is the taskbar, or the top of a card it's falling onto (cards stack like blocks)
+    let floor = wa.y + wa.height - t.h;
+    for (const o of toys.values()) {
+      if (o === t || o.held || o.knocked) continue;
+      const overlap = Math.min(t.x + t.w, o.x + o.w) - Math.max(t.x, o.x);
+      if (overlap > 24 && prevBottom <= o.y + 6) floor = Math.min(floor, o.y - t.h + 6);
+    }
+    t.onFloor = false;
+    if (t.y >= floor && !t.knocked) {
+      t.y = floor;
+      if (t.vy > 260)
+        t.vy = -t.vy * 0.32; // a little bounce
+      else {
+        t.vy = 0;
+        t.onFloor = true;
+        t.vx *= Math.pow(0.04, dt); // friction on the taskbar
+        if (Math.abs(t.vx) < 4) t.vx = 0;
+      }
+    }
+    if (!t.knocked) {
+      // walls: the edges of the screen it's on
+      if (t.x < wa.x) [t.x, t.vx] = [wa.x, Math.abs(t.vx) * 0.45];
+      if (t.x > wa.x + wa.width - t.w) [t.x, t.vx] = [wa.x + wa.width - t.w, -Math.abs(t.vx) * 0.45];
+      if (t.y < wa.y) [t.y, t.vy] = [wa.y, Math.abs(t.vy) * 0.3];
+    } else if (t.x + t.w < outer.left - 20 || t.x > outer.right + 20 || t.y > outer.bottom + 20) {
+      hooks.act({ say: 'oops!', secs: 2, anim: 'smile' });
+      remove(t.id);
+      continue;
+    }
+    const pos = `${Math.round(t.x)},${Math.round(t.y)}`;
+    if (pos !== t.lastPos) {
+      t.lastPos = pos;
+      t.win.setBounds({ x: Math.round(t.x), y: Math.round(t.y), width: t.w, height: t.h });
+    }
+  }
+  maybeKnock();
+}
+
+function startLoop() {
+  if (loop) return;
+  let last = Date.now();
+  loop = setInterval(() => {
+    const now = Date.now();
+    step(Math.min(0.05, (now - last) / 1000));
+    last = now;
+    if (!toys.size) {
+      clearInterval(loop);
+      loop = null;
+    }
+  }, 16);
+}
+
+// ---------- the cat ----------
+
+// every so often the cat picks a toy resting on the taskbar, walks up to it and bats it toward the nearest edge
+function maybeKnock() {
+  if (knock || Date.now() < nextKnock || hooks.panelOpen()) return;
+  const pb = hooks.petBounds();
+  const resting = [...toys.values()].filter((t) => t.onFloor && !t.held);
+  if (!pb || !resting.length) return;
+  nextKnock = Date.now() + 20000 + Math.random() * 20000;
+  knockToy(resting[Math.floor(Math.random() * resting.length)]);
+}
+
+function knockToy(t) {
+  const pb = hooks.petBounds();
+  if (!pb || !t) return false;
+  const wa = areaOf(t);
+  const dir = t.x + t.w / 2 < wa.x + wa.width / 2 ? -1 : 1; // push toward the closer edge
+  // stand just beside the toy, on the far side from that edge (the pet window is wider than the cat)
+  const target = dir < 0 ? t.x + t.w - pb.width * 0.25 : t.x - pb.width * 0.75;
+  knock = { id: t.id, dir };
+  hooks.act({
+    goto: Math.round(Math.min(Math.max(target, wa.x), wa.x + wa.width - pb.width)),
+    face: dir,
+    say: dir < 0 ? '...' : 'hehe',
+    secs: 2,
+  });
+  return true;
+}
+
+// the pet window says it got there
+function arrived() {
+  const t = knock && toys.get(knock.id);
+  const dir = knock?.dir;
+  knock = null;
+  if (!t || t.held) return;
+  t.knocked = true;
+  t.vx = dir * (1300 + Math.random() * 400);
+  t.vy = -700;
+  hooks.act({ anim: 'play', say: '*bonk*', secs: 2, sound: 'pick' });
+}
+
+// ---------- wiring ----------
+
+function init(h) {
+  hooks = { ...hooks, ...h };
+  ipcMain.handle('toy-get', (e, id) => toys.get(id)?.data || null);
+  ipcMain.on('toy-size', (e, id, w, h2) => {
+    const t = toys.get(id);
+    if (!t) return;
+    t.w = Math.round(Math.min(420, Math.max(80, w)));
+    t.h = Math.round(Math.min(700, Math.max(40, h2)));
+    t.lastPos = null;
+  });
+  // picking a toy up and throwing it: velocity from the last few drag positions
+  ipcMain.on('toy-grab', (e, id, sx, sy) => {
+    const t = toys.get(id);
+    if (!t) return;
+    if (knock?.id === id) knock = null;
+    Object.assign(t, { held: true, knocked: false, vx: 0, vy: 0, grab: { dx: sx - t.x, dy: sy - t.y }, trail: [] });
+  });
+  ipcMain.on('toy-drag', (e, id, sx, sy) => {
+    const t = toys.get(id);
+    if (!t?.held) return;
+    t.x = sx - t.grab.dx;
+    t.y = sy - t.grab.dy;
+    t.trail.push({ x: t.x, y: t.y, at: Date.now() });
+    if (t.trail.length > 6) t.trail.shift();
+    t.win.setBounds({ x: Math.round(t.x), y: Math.round(t.y), width: t.w, height: t.h });
+  });
+  ipcMain.on('toy-release', (e, id) => {
+    const t = toys.get(id);
+    if (!t?.held) return;
+    const a = t.trail[0],
+      b = t.trail[t.trail.length - 1];
+    const secs = a && b ? (b.at - a.at) / 1000 : 0;
+    t.held = false;
+    t.vx = secs > 0.01 ? Math.max(-2500, Math.min(2500, (b.x - a.x) / secs)) : 0;
+    t.vy = secs > 0.01 ? Math.max(-2500, Math.min(2500, (b.y - a.y) / secs)) : 0;
+    // thrown hard off the side: let it go
+    if (Math.abs(t.vx) > 1800) t.knocked = true;
+  });
+  ipcMain.on('toy-close', (e, id) => remove(id));
+  ipcMain.on('toy-ask', (e, text) => typeof text === 'string' && hooks.ask(text.slice(0, 500)));
+  ipcMain.on('pet-arrived', arrived);
+}
+
+// a @PetDo("knock") button: knock one now
+const knockNow = () => knockToy([...toys.values()].find((t) => t.onFloor) || [...toys.values()][0]);
+const count = () => toys.size;
+
+module.exports = { init, spawn, remove, knockNow, count, step };

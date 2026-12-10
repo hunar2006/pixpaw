@@ -36,7 +36,9 @@ let drag = null,
   zN = 0;
 let lastPos = '';
 let held = false; // the talk panel is open: stay put next to it
-let hat = null; // an accessory an answer put on the pet (Wear), drawn on top of its head
+let hat = null;
+let gotoX = null, // walking somewhere on purpose (to knock a card off the screen)
+  gotoFace = 0; // which way to face on arrival // an accessory an answer put on the pet (Wear), drawn on top of its head
 
 // tiny pixel hats, one character per pixel; each gets a dark outline when drawn
 const HAT_COLORS = { W: '#ffffff', P: '#ff7eb6', Y: '#ffd23f', R: '#e03131', B: '#3b5bdb', L: '#74c0fc', G: '#40c057' };
@@ -117,6 +119,12 @@ async function start() {
       if (held && state === 'walk') setState('sit', 3);
     }
     if ('wear' in a) hat = HATS[a.wear] ? a.wear : null; // hats go on even mid drag
+    if ('goto' in a && !['drag', 'fall', 'land'].includes(state)) {
+      gotoX = a.goto;
+      gotoFace = a.face || 0;
+      dir = gotoX < x ? -1 : 1;
+      setState('goto', 15);
+    }
     if (['drag', 'fall', 'land'].includes(state)) return;
     if (a.say) say(a.say, a.secs || 3);
     else if ('say' in a) bubbleT = 0.001; // empty say: clear the bubble
@@ -255,6 +263,23 @@ function tick(dt) {
       y = floorY();
       if (timer <= 0) setState('idle', rand(2, 5));
       break;
+    case 'goto': {
+      // trot over a bit faster than a stroll; when there, tell main (it does the knocking)
+      play('walk');
+      const dx = gotoX - x;
+      dir = dx < 0 ? -1 : 1;
+      x += Math.sign(dx) * Math.min(Math.abs(dx), 150 * dt);
+      clampX();
+      y = floorY();
+      if (Math.abs(gotoX - x) < 2 || timer <= 0) {
+        gotoX = null;
+        if (gotoFace) dir = gotoFace;
+        play('play');
+        setState('react', 1.2);
+        api.arrived();
+      }
+      break;
+    }
     case 'sleep':
       play('sleep');
       y = floorY();

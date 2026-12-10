@@ -92,6 +92,10 @@ select {
     monospace;
   cursor: pointer;
 }
+.icon.wide {
+  width: auto;
+  padding: 0 6px;
+}
 .icon:hover,
 .icon.on {
   background: var(--ink);

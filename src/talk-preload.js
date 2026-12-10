@@ -7,12 +7,13 @@ contextBridge.exposeInMainWorld('talk', {
   stop: () => ipcRenderer.send('talk-stop'),
   reset: () => ipcRenderer.send('talk-reset'),
   close: () => ipcRenderer.send('talk-close'),
+  drop: (items) => ipcRenderer.send('talk-drop', items),
   openUrl: (url) => ipcRenderer.send('talk-open-url', url),
   pet: (a) => ipcRenderer.send('talk-pet', a),
   sticky: (text, color) => ipcRenderer.send('talk-sticky', text, color),
   remind: (minutes, text) => ipcRenderer.invoke('talk-remind', minutes, text),
   cancelReminder: (id) => ipcRenderer.send('talk-cancel-reminder', id),
   on: (channel, fn) => {
-    if (['talk-update', 'talk-tail'].includes(channel)) ipcRenderer.on(channel, (_e, v) => fn(v));
+    if (['talk-update', 'talk-tail', 'talk-asked'].includes(channel)) ipcRenderer.on(channel, (_e, v) => fn(v));
   },
 });
