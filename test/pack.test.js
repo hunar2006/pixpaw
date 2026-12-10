@@ -7,11 +7,11 @@ const { tmpDir } = require('./helpers');
 
 const KITTEN = path.join(__dirname, '..', 'assets', 'pets', 'kitten');
 const kitten = () => JSON.parse(fs.readFileSync(path.join(KITTEN, 'manifest.json'), 'utf8'));
-const SHEET = { w: 6 * 64, h: 10 * 64 };
+const SHEET = { w: 8 * 64, h: 11 * 64 };
 
 test('the bundled kitten is a valid pack', () => {
   assert.equal(readPack(KITTEN).name, 'Kitten');
-  assert.deepEqual(pngSize(path.join(KITTEN, 'sheet.png')), { w: 384, h: 640 });
+  assert.deepEqual(pngSize(path.join(KITTEN, 'sheet.png')), { w: 512, h: 704 });
 });
 
 const broken = {
@@ -22,8 +22,8 @@ const broken = {
   'frames of 0': [(m) => (m.animations.walk.frames = 0), /walk/],
   'negative row': [(m) => (m.animations.walk.row = -1), /walk/],
   'no fps': [(m) => delete m.animations.sit.fps, /sit/],
-  'row past the sheet': [(m) => (m.animations.play.row = 10), /play.*doesn't fit/],
-  'too many frames for the sheet': [(m) => (m.animations.idle.frames = 7), /idle.*doesn't fit/],
+  'row past the sheet': [(m) => (m.animations.play.row = 11), /play.*doesn't fit/],
+  'too many frames for the sheet': [(m) => (m.animations.idle.frames = 9), /idle.*doesn't fit/],
   'bad facing': [(m) => (m.facing = 'up'), /facing/],
   'name as a number': [(m) => (m.name = 5), /name/],
 };

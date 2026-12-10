@@ -65,6 +65,19 @@ function drawHat(cell) {
   let top = -1;
   for (let y = 0; y + run < cell && top < 0; y++) if (rowHas.slice(y, y + run).every(Boolean)) top = y;
   if (top < 0) return;
+  // ears poke up above the skull: sit the hat on the first row that's most of the head's width
+  const widths = [];
+  for (let y = top; y < Math.min(cell, top + 24); y++) {
+    let n = 0;
+    for (let x = 0; x < cell; x++) if (img[(y * cell + x) * 4 + 3] > 0) n++;
+    widths.push(n);
+  }
+  const crown =
+    top +
+    Math.max(
+      0,
+      widths.findIndex((n) => n >= Math.max(...widths) * 0.7),
+    );
   let sum = 0,
     n = 0;
   for (let y = top; y < Math.min(cell, top + 6); y++)
@@ -73,11 +86,11 @@ function drawHat(cell) {
         sum += x;
         n++;
       }
-  const s = Math.max(1, Math.round(cell / 64));
+  const s = Math.max(1, Math.round(Math.max(...widths) / 18)); // scale with the head, not the cell
   const w = grid[0].length * s,
     h = grid.length * s;
   const x0 = Math.round(sum / n - w / 2) + (hat === 'bow' || hat === 'flower' ? 4 * s : 0);
-  const y0 = Math.max(s, top - h) + s * (hat === 'bow' || hat === 'flower' ? 3 : 1);
+  const y0 = Math.max(0, crown - h + s * 2) + s * (hat === 'bow' || hat === 'flower' ? 3 : 1);
   const each = (fn) => grid.forEach((row, gy) => [...row].forEach((ch, gx) => ch !== '.' && fn(x0 + gx * s, y0 + gy * s, ch)));
   ctx.fillStyle = '#1e161e';
   each((x, y) => ctx.fillRect(x - s, y - s, s * 3, s * 3)); // outline
@@ -335,9 +348,10 @@ function tick(dt) {
           break;
         }
         if (gotoFace) dir = gotoFace;
-        play('play');
-        setState('react', 1.2);
-        api.arrived();
+        play(pet.animations.swat ? 'swat' : 'play'); // pets drawn with a swat use it
+        setState('react', 0.8);
+        // the paw connects partway through the swing
+        setTimeout(() => api.arrived(), pet.animations.swat ? 250 : 0);
       }
       break;
     }

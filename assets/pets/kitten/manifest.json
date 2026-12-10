@@ -6,43 +6,43 @@
   "animations": {
     "idle": {
       "row": 0,
-      "frames": 4,
-      "fps": 5
+      "frames": 8,
+      "fps": 6
     },
     "walk": {
       "row": 1,
-      "frames": 4,
-      "fps": 8
+      "frames": 8,
+      "fps": 10
     },
     "sit": {
       "row": 2,
-      "frames": 2,
-      "fps": 2
+      "frames": 4,
+      "fps": 3
     },
     "sleep": {
       "row": 3,
-      "frames": 2,
+      "frames": 4,
       "fps": 1.5
     },
     "wave": {
       "row": 4,
-      "frames": 4,
-      "fps": 6
+      "frames": 6,
+      "fps": 8
     },
     "smile": {
       "row": 5,
-      "frames": 4,
-      "fps": 6
+      "frames": 6,
+      "fps": 8
     },
     "cry": {
       "row": 6,
-      "frames": 4,
-      "fps": 6
+      "frames": 6,
+      "fps": 7
     },
     "dragged": {
       "row": 7,
-      "frames": 2,
-      "fps": 4
+      "frames": 4,
+      "fps": 6
     },
     "fall": {
       "row": 8,
@@ -53,6 +53,11 @@
       "row": 9,
       "frames": 6,
       "fps": 10
+    },
+    "swat": {
+      "row": 10,
+      "frames": 6,
+      "fps": 12
     }
   }
 }

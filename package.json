@@ -29,7 +29,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "make-pet": "node src/cli.js",
-    "build-kitten": "node scripts/build-default-pet.js",
+    "build-kitten": "python scripts/draw-kitten.py",
     "dist": "electron-builder"
   },
   "dependencies": {

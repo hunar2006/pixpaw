@@ -212,7 +212,7 @@ function arrived() {
   t.knocked = true;
   t.vx = dir * (1300 + Math.random() * 400);
   t.vy = -700;
-  hooks.act({ anim: 'play', say: '*bonk*', secs: 2, sound: 'pick' });
+  hooks.act({ say: '*bonk*', secs: 2, sound: 'pick' });
 }
 
 // ---------- wiring ----------
