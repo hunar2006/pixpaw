@@ -52,6 +52,8 @@ scale = (np.ptp(ys0) + 1) / idle_h
 if len(sys.argv) > 3:  # override when the lineup idle is a different pose (otter sits upright)
     scale = float(sys.argv[3])
 
+GAPS = os.environ.get('GAPS') == '1'
+
 def shrink(mask, rgb):
     h, w = mask.shape
     nh, nw = max(1, round(h / scale)), max(1, round(w / scale))
@@ -65,19 +67,21 @@ def shrink(mask, rgb):
                 continue
             out[y, x, :3] = np.median(rgb[y0:y1, x0:x1][mm], axis=0)
             out[y, x, 3] = 255
-    # paper showing between legs: small near white specks touching the outside become transparent
-    # (small only, so white pets with a thin outline gap keep their fur)
-    paper = (out[:, :, 3] > 0) & (out[:, :, :3].min(axis=2) >= 235)
-    lab, n = ndimage.label(paper)
-    near_out = ndimage.binary_dilation(out[:, :, 3] == 0) | np.pad(np.zeros((nh - 2, nw - 2), bool), 1, constant_values=True)
-    gap = np.zeros_like(paper)
-    for i in range(1, n + 1):
-        comp = lab == i
-        if comp.sum() <= 6 and (comp & near_out).any():
-            gap |= comp
-    out[gap] = 0
-    if os.environ.get('DEBUG_GAP'):
-        print('gap px', int(gap.sum()))
+    # paper showing between legs: small near white specks in the lower part (legs, never eyes)
+    # next to the outside become transparent. Opt in (GAPS=1): it would also eat white paws.
+    opaque = out[:, :, 3] > 0
+    if GAPS and opaque.any():
+        paper = opaque & (out[:, :, :3].min(axis=2) >= 215)
+        paper[: int(nh * 0.6)] = False
+        lab, n = ndimage.label(paper)
+        near_out = ndimage.binary_dilation(~opaque, np.ones((3, 3)), iterations=2)
+        near_out[-2:] = True
+        gap = np.zeros_like(paper)
+        for i in range(1, n + 1):
+            comp = lab == i
+            if comp.sum() <= 6 and (comp & near_out).any():
+                gap |= comp
+        out[gap] = 0
     return Image.fromarray(out, 'RGBA')
 
 rows = {}
