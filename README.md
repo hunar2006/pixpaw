@@ -34,7 +34,7 @@ The kitten appears above your taskbar. Right click it (or the tray icon) for eve
 
 Press **Ctrl+Shift+Space** (Cmd+Shift+Space on Mac), double click the pet, or right click → **Ask me anything…**. A panel pops up next to your pet. Ask "plan my day" and you get a checklist you can tick. Ask "help me focus" and you get a real timer. Say you're tired and it gives you a breathing timer and a few choices. Ask it to remind you of something and it comes back later, or to note something and it pins a real sticky note on your desktop. Tell it it's almost Christmas and it puts on a santa hat. The pet acts it out too: it says its line in its speech bubble, cheers when you tick everything off, and does a dance when the timer ends.
 
-![Pixpaw Talk](docs/talk.png)
+![Pixpaw Talk: the pet answers with a checklist, puts on a santa hat, and pins a sticky note](docs/talk.gif)
 
 The model never writes paragraphs. It writes [OpenUI Lang](https://www.openui.com/docs/openui-lang/syntax), a few lines that describe an interface, and Pixpaw draws it in pixel art **while it streams in**. Buttons can ask a follow up (`@ToAssistant`), open a link (`@OpenUrl`), or make the pet move (`@PetDo("play")`). Press `</>` in the panel to see the OpenUI Lang behind each answer.
 
