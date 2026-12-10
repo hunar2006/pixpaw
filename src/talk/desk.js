@@ -34,6 +34,8 @@ function openNote(n) {
     backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, '..', 'sticky-preload.js') },
   });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, '..', 'sticky.html'), { query: { id: n.id, text: n.text, color: n.color } });
   win.on('moved', () => {
     const [x, y] = win.getPosition();

@@ -95,6 +95,7 @@ function openPanel() {
     panel.setPosition(at.x, at.y);
     panel.show();
     panel.focus();
+    panel.webContents.focus(); // Windows: make sure typing lands in the box after a global hotkey
     panel.webContents.send('talk-tail', at.tail);
   } else {
     panel = new BrowserWindow({
@@ -116,10 +117,14 @@ function openPanel() {
       webPreferences: { preload: path.join(__dirname, '..', 'talk-preload.js'), backgroundThrottling: false },
     });
     panel.setAlwaysOnTop(true, 'screen-saver');
+    // the panel only ever shows its own page; links go through talk-open-url
+    panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    panel.webContents.on('will-navigate', (e) => e.preventDefault());
     panel.loadFile(path.join(__dirname, '..', 'talk.html'), { query: { tail: String(at.tail) } });
     panel.once('ready-to-show', () => {
       panel.show();
       panel.focus();
+      panel.webContents.focus();
     });
     panel.on('closed', () => {
       panel = null;
