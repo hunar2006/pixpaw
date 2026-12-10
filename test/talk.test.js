@@ -227,3 +227,17 @@ test('Guard matches distracting window titles, and never its own windows', () =>
   assert.ok(!bad('Pixpaw Talk YouTube'));
   assert.ok(!bad(''));
 });
+
+test('clip in demo mode turns copied text into steps, skipping greetings and sign offs', () => {
+  const t = pickAnswer([
+    {
+      role: 'user',
+      content:
+        'Turn this text I copied into cards:\n\nHi team,\nReview the deck by Friday. Book the room.\n- send invoices\nThanks!',
+    },
+  ]);
+  const r = parse(t);
+  assert.deepStrictEqual(r.meta.errors, []);
+  const items = byClass(view(r.root, stateStore()), 'check-item').map((b) => b.kids[1].text);
+  assert.deepStrictEqual(items, ['Review the deck by Friday.', 'Book the room.', 'send invoices']);
+});

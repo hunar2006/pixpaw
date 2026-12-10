@@ -637,3 +637,18 @@ select {
   border-radius: 50%;
   background: radial-gradient(circle, var(--ink) 30%, #fff 34%);
 }
+
+#bubble.pop {
+  animation: popin 0.22s steps(5) both;
+  transform-origin: var(--tail, 50%) 100%;
+}
+@keyframes popin {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92);
+  }
+}
+
+#clip-btn {
+  padding: 4px 8px;
+}

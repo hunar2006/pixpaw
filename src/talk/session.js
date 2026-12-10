@@ -1,6 +1,6 @@
 // Pixpaw Talk: ask the pet something and it answers with a little interface instead of text.
 // Main process side: the panel window, the model stream, the streaming OpenUI parser, and the pet's reactions.
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Notification, clipboard } = require('electron');
 const path = require('path');
 const { createStreamingParser } = require('@openuidev/lang-core');
 const { library, systemPrompt, HATS } = require('./library');
@@ -114,57 +114,83 @@ function placement() {
   return { x, y, h, tail: Math.round(Math.min(Math.max(cx - x, 30), PANEL_W - 30)) };
 }
 
-function openPanel() {
+// the panel is built once, hidden, a moment after start, so the first open is instant
+let panelReady = false,
+  showWhenReady = false;
+function buildPanel() {
+  if (panel && !panel.isDestroyed()) return;
   const at = placement();
-  if (panel && !panel.isDestroyed()) {
-    panel.setBounds({ x: at.x, y: at.y, width: PANEL_W, height: at.h });
-    panel.show();
-    panel.focus();
-    panel.webContents.focus(); // Windows: make sure typing lands in the box after a global hotkey
-    setTimeout(() => panel && !panel.isDestroyed() && !panel.isFocused() && panel.focus(), 200); // electron#2867
-    panel.webContents.send('talk-tail', at.tail);
-  } else {
-    panel = new BrowserWindow({
-      x: at.x,
-      y: at.y,
-      width: PANEL_W,
-      height: at.h,
-      frame: false,
-      transparent: true,
-      resizable: false,
-      maximizable: false,
-      fullscreenable: false,
-      skipTaskbar: true,
-      hasShadow: false,
-      alwaysOnTop: true,
-      show: false,
-      backgroundColor: '#00000000',
-      // timers keep exact time while the panel is hidden, and still finish on the dot
-      webPreferences: {
-        preload: path.join(__dirname, '..', 'talk-preload.js'),
-        backgroundThrottling: false,
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-      },
-    });
-    panel.setAlwaysOnTop(true, 'screen-saver');
-    // the panel only ever shows its own page; links go through talk-open-url
-    panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    panel.webContents.on('will-navigate', (e) => e.preventDefault());
-    panel.loadFile(path.join(__dirname, '..', 'talk.html'), { query: { tail: String(at.tail) } });
-    panel.once('ready-to-show', () => {
-      panel.show();
-      panel.focus();
-      panel.webContents.focus();
-    });
-    panel.on('closed', () => {
-      current?.abort();
-      panel = null;
-      act({ hold: false });
-    });
-  }
+  panelReady = false;
+  panel = new BrowserWindow({
+    x: at.x,
+    y: at.y,
+    width: PANEL_W,
+    height: at.h,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    alwaysOnTop: true,
+    show: false,
+    backgroundColor: '#00000000',
+    // timers keep exact time while the panel is hidden, and still finish on the dot
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'talk-preload.js'),
+      backgroundThrottling: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  panel.setAlwaysOnTop(true, 'screen-saver');
+  // the panel only ever shows its own page; links go through talk-open-url
+  panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  panel.webContents.on('will-navigate', (e) => e.preventDefault());
+  panel.loadFile(path.join(__dirname, '..', 'talk.html'), { query: { tail: String(at.tail) } });
+  panel.once('ready-to-show', () => {
+    panelReady = true;
+    if (showWhenReady) showPanel();
+  });
+  panel.on('closed', () => {
+    current?.abort();
+    panel = null;
+    act({ hold: false });
+  });
+}
+
+function showPanel() {
+  showWhenReady = false;
+  const at = placement();
+  panel.setBounds({ x: at.x, y: at.y, width: PANEL_W, height: at.h });
+  panel.webContents.send('talk-tail', at.tail);
+  panel.webContents.send('talk-shown'); // the page plays its pop-in
+  panel.show();
+  panel.focus();
+  panel.webContents.focus(); // Windows: make sure typing lands in the box after a global hotkey
+  setTimeout(() => panel && !panel.isDestroyed() && !panel.isFocused() && panel.focus(), 200); // electron#2867
+}
+
+function openPanel() {
+  buildPanel();
+  if (panelReady) showPanel();
+  else showWhenReady = true;
   act({ hold: true, say: 'yes?', secs: 2, anim: 'wave' });
+  warmUp();
+}
+
+// open a connection to the model while you type, so the first answer starts sooner
+let lastWarm = 0;
+function warmUp() {
+  const c = config();
+  if (c.provider === 'demo' || Date.now() - lastWarm < 60000) return;
+  lastWarm = Date.now();
+  const headers = c.apiKey ? { Authorization: `Bearer ${c.apiKey}` } : {};
+  fetch(c.baseUrl.replace(/\/+$/, '') + '/models', { headers, signal: AbortSignal.timeout(5000) })
+    .then((r) => r.body?.cancel())
+    .catch(() => {});
 }
 
 function closePanel() {
@@ -309,6 +335,36 @@ function init() {
     if (typeof text === 'string' && text.trim()) ask(text.trim().slice(0, 2000));
   });
   ipcMain.on('talk-stop', () => current?.abort());
+  // read the clipboard only when the clip button is pressed
+  ipcMain.handle('talk-clip', async (e) => {
+    if (!fromWindow(e, panel)) return '';
+    act({ say: 'nom nom nom', secs: 2, anim: 'play', sound: 'pick' });
+    return String((await clipboard.readText()) || '')
+      .trim()
+      .slice(0, 3000); // a promise in newer Electron
+  });
+  ipcMain.handle('talk-test', async (e, c) => {
+    if (!fromWindow(e, panel) || !c || !PROVIDERS[c.provider]) return { ok: false, error: 'Pick a provider.' };
+    if (c.provider === 'demo') return { ok: true, ms: 0 };
+    const d = PROVIDERS[c.provider];
+    const key =
+      String(c.apiKey || '').trim() || (c.provider === settings.talkProvider && !d.noKey ? store.getSecret('talkKey') : '');
+    const started = Date.now();
+    try {
+      await streamChat({
+        provider: c.provider,
+        baseUrl: String(c.baseUrl || d.baseUrl),
+        model: String(c.model || d.model),
+        apiKey: key,
+        messages: [{ role: 'user', content: 'Reply with: ok' }],
+        timeoutMs: 20000,
+        onText: () => {},
+      });
+      return { ok: true, ms: Date.now() - started };
+    } catch (err) {
+      return { ok: false, error: friendlyError(err, { provider: c.provider, model: c.model || d.model }) };
+    }
+  });
   ipcMain.on('talk-reset', () => {
     current?.abort();
     seq++; // the panel skipped an id too, so the next answer lines up
@@ -407,6 +463,8 @@ function init() {
   );
   ipcMain.on('talk-guard-stop', (_e, id) => guard.stop(String(id)));
 
+  setTimeout(buildPanel, 1500);
+  setTimeout(() => toys.restore(), 2000);
   // another app may own the hotkey; fall back to Ctrl+Alt+Space and tell the panel which one works
   hotkey = [HOTKEY, 'CommandOrControl+Alt+Space'].find((k) => globalShortcut.register(k, togglePanel)) || null;
   if (!hotkey) console.warn('Pixpaw Talk: no hotkey free; double click the pet instead');

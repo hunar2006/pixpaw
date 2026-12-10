@@ -18,6 +18,15 @@ let info = null,
 const setTail = (px) => document.documentElement.style.setProperty('--tail', `${px}px`);
 setTail(Number(new URLSearchParams(location.search).get('tail')) || 190);
 talk.on('talk-tail', setTail);
+// pop in from the pet every time the panel opens
+talk.on('talk-shown', () => {
+  const b = $('bubble');
+  b.classList.remove('pop');
+  void b.offsetWidth; // restart the animation
+  b.classList.add('pop');
+  if ($('settings').hidden) q.focus();
+  if (!lastRoot && !askedEl.textContent) starters();
+});
 talk.on('talk-asked', (text) => ask(text)); // a button on a dropped card asked something
 
 // ---------- drawing ----------
@@ -124,15 +133,19 @@ function resetAnswer() {
   final = false;
 }
 
-// before the first question: a few things to try
-const STARTERS = [
-  'Put a tiny frog on your head',
-  "It's almost Christmas!",
-  'Help me focus',
-  'Remind me to drink water',
-  'Plan my day',
-  "I'm tired",
-];
+// before the first question: a few things to try, picked for the time of day
+function starterList(now = new Date()) {
+  const h = now.getHours();
+  const list = ['Put a tiny frog on your head', 'Help me focus'];
+  if (h >= 5 && h < 12) list.push('Plan my day');
+  else if (h < 17) list.push("I'm tired");
+  else if (h < 23) list.push('Help me wind down');
+  else list.push("I can't sleep");
+  list.push('Remind me to drink water');
+  if (now.getMonth() === 11 && now.getDate() <= 25) list.push("It's almost Christmas!");
+  else list.push('Tell me a joke');
+  return list;
+}
 function starters() {
   const box = document.createElement('div');
   box.className = 'starters';
@@ -142,7 +155,7 @@ function starters() {
   box.appendChild(t);
   const row = document.createElement('div');
   row.className = 'choice-opts';
-  for (const s of STARTERS) {
+  for (const s of starterList()) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn secondary';
@@ -190,9 +203,23 @@ talk.on('talk-update', (u) => {
 
 // ---------- asking ----------
 
-function ask(text) {
+// up and down arrows in the box walk through what you asked before
+const asked = [];
+let askedAt = 0;
+q.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  if (!asked.length) return;
+  e.preventDefault();
+  askedAt = Math.max(0, Math.min(asked.length, askedAt + (e.key === 'ArrowUp' ? -1 : 1)));
+  q.value = asked[askedAt] || '';
+});
+
+function ask(text, shown) {
   if (!text) return;
-  askedEl.textContent = text;
+  if (!shown && asked.at(-1) !== text) asked.push(text);
+  if (asked.length > 30) asked.shift();
+  askedAt = asked.length;
+  askedEl.textContent = shown || text;
   lastRoot = null;
   answerEl.replaceChildren();
   sourceEl.textContent = '';
@@ -463,3 +490,36 @@ talk.init().then((i) => {
   if (!lastRoot) starters();
   q.focus();
 });
+
+// clip: whatever you copied (an email, a recipe, a syllabus, notes) becomes cards you can use
+const CLIP_PREFIX =
+  'Turn this text I copied into something I can use right away (a checklist, timer, table, sticky note, whatever fits best):\n\n';
+$('clip-btn').onclick = async () => {
+  const text = await talk.clip();
+  if (!text) {
+    statusEl.className = '';
+    statusEl.textContent = 'Copy some text first (an email, a recipe, a to-do list), then press clip.';
+    return;
+  }
+  const words = text.split(/\s+/).filter(Boolean).length;
+  ask(CLIP_PREFIX + text, `(your clipboard, ${words} words)`);
+};
+
+// test: one tiny request, so you know the key and model work before you ask anything
+$('test-settings').onclick = async () => {
+  const out = $('settings-status');
+  out.className = 'hint';
+  out.textContent = 'testing...';
+  const r = await talk.test({
+    provider: $('provider').value,
+    baseUrl: $('base-url').value,
+    model: $('model').value,
+    apiKey: $('api-key').value,
+  });
+  out.className = r.ok ? 'hint' : 'hint bad';
+  out.textContent = !r.ok
+    ? r.error
+    : $('provider').value === 'demo'
+      ? 'Demo mode needs no key. All good!'
+      : `Works! First reply in ${(r.ms / 1000).toFixed(1)}s.`;
+};

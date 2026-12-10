@@ -89,6 +89,7 @@ function spawn({ root, states, rect }, wa) {
   });
   t.win.on('closed', () => {
     toys.delete(id);
+    persist();
     startLoop(); // a stationary stack may just have lost its support
   });
   t.data = { root, states };
@@ -97,6 +98,39 @@ function spawn({ root, states, rect }, wa) {
   // the first knock comes soon after the first drop, so the demo doesn't wait
   if (!nextKnock || nextKnock - Date.now() > 9000) nextKnock = Date.now() + 6000 + Math.random() * 3000;
   return id;
+}
+
+// ---------- saving: cards stay on the desktop across restarts ----------
+
+const store = require('../settings');
+let saveTimer = null;
+function persist(now = false) {
+  if (quitting && !now) return; // windows closing on quit must not erase the saved cards
+  clearTimeout(saveTimer);
+  const write = () => {
+    store.settings.talkToys = [...toys.values()]
+      .filter((t) => !t.knocked && !t.win.isDestroyed())
+      .map((t) => ({ root: t.data.root, states: t.data.states, rect: { x: t.x, y: t.y, width: t.w - 12, height: t.h - 12 } }));
+    store.save();
+  };
+  if (now) write();
+  else saveTimer = setTimeout(write, 1000);
+}
+
+// bring back last session's cards; a timer that ran out while the app was closed just shows done
+function restore() {
+  const saved = Array.isArray(store.settings.talkToys) ? store.settings.talkToys.slice(0, MAX_TOYS) : [];
+  saved.forEach((it, i) => {
+    if (!it || typeof it.root !== 'object') return;
+    const states = it.states && typeof it.states === 'object' ? it.states : {};
+    for (const s of Object.values(states))
+      if (s && s.running && s.endsAt < Date.now()) Object.assign(s, { running: false, left: 0 });
+    const r = it.rect || {};
+    const wa = screen.getDisplayNearestPoint({ x: Math.round(r.x || 0), y: Math.round(r.y || 0) }).workArea;
+    setTimeout(() => spawn({ root: it.root, states, rect: r }, wa), i * 80);
+  });
+  // knocks wait a while after a restart; the cards were already there
+  nextKnock = Date.now() + 30000;
 }
 
 function remove(id) {
@@ -197,6 +231,7 @@ function sendPlatforms() {
   if (key !== lastPlatforms) {
     lastPlatforms = key;
     hooks.platforms(list);
+    persist();
   }
 }
 
@@ -288,6 +323,7 @@ function init(h) {
   hooks = { ...hooks, ...h };
   // quitting: stop the physics before the windows go away
   require('electron').app.on('before-quit', () => {
+    persist(true);
     quitting = true;
     clearTimeout(loop);
     loop = null;
@@ -349,6 +385,15 @@ function init(h) {
     startLoop();
   });
   ipcMain.on('toy-close', (e, id) => owned(e, id) && remove(id));
+  // a card's timer or ticks changed: remember them (small objects only)
+  ipcMain.on('toy-state', (e, id, states) => {
+    const t = owned(e, id);
+    if (!t || !states || typeof states !== 'object') return;
+    const json = JSON.stringify(states);
+    if (json.length > 20000) return;
+    t.data.states = JSON.parse(json);
+    persist();
+  });
   ipcMain.on('toy-ask', (e, text) => fromToy(e) && typeof text === 'string' && hooks.ask(text.slice(0, 500)));
   ipcMain.on('pet-arrived', (e, trip) => fromWindow(e, petWindow()) && arrived(trip));
 }
@@ -357,4 +402,4 @@ function init(h) {
 const knockNow = () => knockToy();
 const count = () => toys.size;
 
-module.exports = { init, spawn, remove, knockNow, count, step, fromToy };
+module.exports = { init, spawn, remove, knockNow, count, step, fromToy, restore };

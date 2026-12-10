@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('talk', {
   reset: () => ipcRenderer.send('talk-reset'),
   close: () => ipcRenderer.send('talk-close'),
   drop: (items) => ipcRenderer.send('talk-drop', items),
+  clip: () => ipcRenderer.invoke('talk-clip'),
+  test: (c) => ipcRenderer.invoke('talk-test', c),
   openUrl: (url) => ipcRenderer.send('talk-open-url', url),
   pet: (a) => ipcRenderer.send('talk-pet', a),
   sticky: (text, color) => ipcRenderer.send('talk-sticky', text, color),
@@ -16,6 +18,6 @@ contextBridge.exposeInMainWorld('talk', {
   guard: (apps, minutes, warning) => ipcRenderer.invoke('talk-guard', apps, minutes, warning),
   stopGuard: (id) => ipcRenderer.send('talk-guard-stop', id),
   on: (channel, fn) => {
-    if (['talk-update', 'talk-tail', 'talk-asked'].includes(channel)) ipcRenderer.on(channel, (_e, v) => fn(v));
+    if (['talk-update', 'talk-tail', 'talk-asked', 'talk-shown'].includes(channel)) ipcRenderer.on(channel, (_e, v) => fn(v));
   },
 });

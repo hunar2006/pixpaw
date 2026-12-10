@@ -20,6 +20,7 @@ const DEFAULTS = {
   talkKey: '',
   talkStickies: [], // sticky notes the pet pinned up: { id, text, color, x, y }
   talkReminders: [], // { id, at, text }
+  talkToys: [], // cards dropped on the desktop: { root, states, rect }
 };
 
 // one shared object: modules read and change it in place, then call save()

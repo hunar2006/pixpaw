@@ -26,7 +26,10 @@ function draw() {
   box.replaceChildren(...(v ? [build(v)] : []));
   const r = box.getBoundingClientRect();
   toy.size(id, Math.ceil(r.width) + 4, Math.ceil(r.height) + 4);
+  if (root) saveState(); // ticks and timers survive a restart
 }
+
+const saveState = () => toy.state(id, Object.fromEntries(states));
 
 function onEvent(ev) {
   if (ev.kind === 'check') {

@@ -28,6 +28,17 @@ todo = Checklist(["Drink a glass of water", "Reply to one message", "Stretch for
 
 const ANSWERS = [
   {
+    match: /wind down|can't sleep|cant sleep|bedtime|night/i,
+    text: `root = Stack([pet, cap, card, btns])
+pet = Pet("Pajama mode on", "sleepy")
+cap = DrawHat(["......Y", ".....BB", "....BBB.", "...BBBB.", "..BBBBBB", ".WWWWWWWW"], "a nightcap")
+card = Card([routine, breathe], "Wind down", "info")
+routine = Checklist(["Screens off in 10 min", "Glass of water", "Lay out tomorrow's clothes", "Lights low"], "Before bed")
+breathe = Timer(4, "Slow breathing")
+btns = Buttons([nap])
+nap = Button("Sleep with me", @PetDo("sleep"), "secondary")`,
+  },
+  {
     match: /frog/i,
     text: `root = Stack([pet, hat, btns])
 pet = Pet("Ribbit! Best hat ever", "playful")
@@ -162,8 +173,28 @@ const sleep = (ms, signal) =>
     });
   });
 
+// clip: turn the copied text itself into a checklist, so demo mode is useful even offline
+const quote = (t) => JSON.stringify(t.replace(/\s+/g, ' ').trim().slice(0, 48));
+function clipAnswer(text) {
+  const parts = text
+    .split(/\n+|(?<=[.!?])\s+/)
+    .map((p) => p.replace(/^[\s\-*•\d.)]+/, '').trim())
+    .filter((p) => p.length > 3 && !/^(hi|hello|hey|dear|thanks|thank you|best|regards|cheers|sincerely)\b/i.test(p))
+    .slice(0, 6);
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const items = parts.length ? parts : [text.slice(0, 48)];
+  return `root = Stack([pet, card, stats, note])
+pet = Pet("Nom nom! Here you go", "happy")
+card = Card([todo], "From your clipboard", "info")
+todo = Checklist([${items.map(quote).join(', ')}], "Step by step")
+stats = Row([Stat("Words", "${words}"), Stat("Steps", "${items.length}"), Stat("Read time", "${Math.max(1, Math.round(words / 230))} min")])
+note = Sticky(${quote(items[0])}, "yellow")`;
+}
+
 function pickAnswer(messages) {
   const last = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
+  const clip = last.match(/^Turn this text I copied[^\n]*\n\n([\s\S]+)/);
+  if (clip) return clipAnswer(clip[1]);
   return (ANSWERS.find((a) => a.match.test(last)) || { text: FALLBACK }).text;
 }
 
