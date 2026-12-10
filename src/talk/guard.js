@@ -3,21 +3,24 @@
 // second and only while a guard is on; nothing is stored or sent anywhere.
 const { spawn } = require('child_process');
 
+const ps = (script) => Buffer.from(script, 'utf16le').toString('base64');
+
 // one long running helper per platform that prints the focused window's title every second
 const WATCHERS = {
+  // the script goes in as -EncodedCommand (base64 UTF-16), so no quoting can break on the way to PowerShell
   win32: [
     'powershell.exe',
     [
       '-NoProfile',
       '-NonInteractive',
-      '-Command',
-      `[Console]::OutputEncoding = [Text.Encoding]::UTF8
+      '-EncodedCommand',
+      ps(`[Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public class PixpawFg { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n); }
 "@
-while ($true) { $b = New-Object System.Text.StringBuilder 512; [void][PixpawFg]::GetWindowText([PixpawFg]::GetForegroundWindow(), $b, 512); [Console]::Out.WriteLine($b.ToString()); [Console]::Out.Flush(); Start-Sleep -Milliseconds 1000 }`,
+while ($true) { $b = New-Object System.Text.StringBuilder 512; [void][PixpawFg]::GetWindowText([PixpawFg]::GetForegroundWindow(), $b, 512); [Console]::Out.WriteLine($b.ToString()); [Console]::Out.Flush(); Start-Sleep -Milliseconds 1000 }`),
     ],
   ],
   darwin: [
