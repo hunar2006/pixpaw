@@ -6,7 +6,7 @@ Working notes for the Burn The Chat buildathon entry. Delete this file (or move 
 - **Deadline:** submissions close Sun Dec 20, 11:59 PM PT (Mon Dec 21, 1:59 AM CT). Treat Sunday before midnight CT as the real one.
 - **Hottest Build:** most upvotes when voting closes, Tue Dec 22, 1:59 AM CT. Submit early so votes have time to build.
 
-## Status (updated Dec 10, 4:15 AM CT)
+## Status (updated Dec 10, 7:15 AM CT)
 
 Done, all on branch `burn-the-chat`:
 
@@ -21,6 +21,9 @@ Done, all on branch `burn-the-chat`:
 - `Wear(item)`: the pet puts on a pixel hat (santa, crown, party, wizard, bow, flower). The hat finds the top of the head in every frame, so it bobs along with the walk and works on any AI pet. Demo: "it's almost Christmas!"
 - **Drop** (`src/talk/toys.js`, `src/toy.*`): the panel's drop button turns each answer card into its own window that falls onto the taskbar with gravity, bounces, stacks on other cards, keeps working, and can be grabbed and thrown (throw it hard off the side and it's gone). Every 20 to 40 seconds (first time about 6 seconds after a drop) the cat walks over and bats one toward the nearest screen edge: "_bonk_", "oops!". `@PetDo("knock")` does it on demand. Cards are platforms for the cat: it hops onto them, naps on one when you're idle (or on `@PetDo("sleep")`), and falls off with a "!?" if you grab or knock the card out from under it. Tested end to end, including stacking and the knock.
 - Review fixes from Gemini Neon are in (new chat id bug, key leak, effect doubling, caps, stream errors and timeout, shorter panel on small screens, hotkey fallback, demo follow ups).
+- **New kitten** (`scripts/draw-kitten.py`): a rigged pixel cat with 4 to 8 frame animations and a new swat move for knocking cards off.
+- **DrawHat**: the model draws a pixel hat (rows of color letters) and the pet wears it live, row by row, while it streams. Demo: "Put a tiny frog on your head".
+- **Guard** (`src/talk/guard.js`): during a focus session, if YouTube, X or Reddit comes to the front, the cat leaps up yelling "HEY! No YouTube!", nags every 6 seconds, and says "good human." when you switch back. Tested end to end on Linux; the Windows watcher (PowerShell, GetForegroundWindow) still needs a check on a real PC.
 - A running timer moves to a strip at the top of the panel when you ask something else. Timers keep exact time while the panel is hidden.
 - The panel follows the pet when you drag it. The panel and note windows can't navigate away or open other windows.
 - A packaged build (`electron-builder --linux dir`) includes lang-core and zod and runs the whole talk flow.
