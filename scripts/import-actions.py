@@ -49,6 +49,8 @@ cb = [0] + [int((cc[i] + cc[i + 1]) / 2) for i in range(5)] + [W]
 idle_h = int(np.ptp(np.nonzero(np.array(sheet.crop((0, 0, C, C)))[:, :, 3].any(axis=1))[0])) + 1
 ys0 = np.nonzero(fg[rb[0]:rb[1], cb[0]:cb[1]].any(axis=1))[0]
 scale = (np.ptp(ys0) + 1) / idle_h
+if len(sys.argv) > 3:  # override when the lineup idle is a different pose (otter sits upright)
+    scale = float(sys.argv[3])
 
 def shrink(mask, rgb):
     h, w = mask.shape
