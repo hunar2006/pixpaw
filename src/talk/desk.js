@@ -35,6 +35,7 @@ function openNote(n) {
     skipTaskbar: true,
     hasShadow: false,
     alwaysOnTop: true,
+    show: false,
     backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, '..', 'sticky-preload.js') },
   });
@@ -48,6 +49,11 @@ function openNote(n) {
     store.save();
   });
   win.on('closed', () => notes.delete(n.id));
+  win.once('ready-to-show', () => {
+    if (win.isDestroyed()) return;
+    win.showInactive();
+    win.moveTop();
+  });
   notes.set(n.id, win);
 }
 

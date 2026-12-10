@@ -10,7 +10,14 @@ const toys = new Map(); // id -> toy
 let loop = null,
   nextKnock = 0,
   knock = null, // { id, dir } while the cat walks over
-  hooks = { act: () => {}, petBounds: () => null, panelOpen: () => false, ask: () => {}, platforms: () => {} },
+  hooks = {
+    act: () => {},
+    petBounds: () => null,
+    panelOpen: () => false,
+    ask: () => {},
+    platforms: () => {},
+    raisePet: () => {},
+  },
   seq = 0;
 
 // the screen a toy is over (its work area: the floor is the top of the taskbar)
@@ -47,6 +54,7 @@ function spawn({ root, states, rect }) {
     hasShadow: false,
     focusable: false,
     alwaysOnTop: true,
+    show: false, // shown once painted: no flash, and transparent windows map cleanly everywhere
     backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(__dirname, '..', 'toy-preload.js'),
@@ -59,6 +67,12 @@ function spawn({ root, states, rect }) {
   t.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   t.win.webContents.on('will-navigate', (e) => e.preventDefault());
   t.win.loadFile(path.join(__dirname, '..', 'toy.html'), { query: { id } });
+  t.win.once('ready-to-show', () => {
+    if (t.win.isDestroyed()) return;
+    t.win.showInactive();
+    t.win.moveTop();
+    hooks.raisePet(); // the cat stays in front of its toys
+  });
   t.win.on('closed', () => toys.delete(id));
   t.data = { root, states };
   toys.set(id, t);
@@ -123,7 +137,13 @@ function step(dt) {
   }
   sendPlatforms();
   maybeKnock();
+  // keep the cat in front of the cards (a dragged card can end up over it)
+  if (Date.now() - lastRaise > 1500) {
+    lastRaise = Date.now();
+    hooks.raisePet();
+  }
 }
+let lastRaise = 0;
 
 // tell the pet where the cards are, so it can stand and nap on them (only when something changed)
 let lastPlatforms = '';
@@ -199,6 +219,11 @@ function arrived() {
 
 function init(h) {
   hooks = { ...hooks, ...h };
+  // quitting: stop the physics before the windows go away
+  require('electron').app.on('before-quit', () => {
+    clearInterval(loop);
+    loop = null;
+  });
   ipcMain.handle('toy-get', (e, id) => toys.get(id)?.data || null);
   ipcMain.on('toy-size', (e, id, w, h2) => {
     const t = toys.get(id);

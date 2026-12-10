@@ -37,6 +37,8 @@ const MOOD_ANIM = {
 const MOVES = ['wave', 'smile', 'play', 'cry', 'sit', 'sleep', 'knock'];
 const short = (s, n = 28) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 
+const alive = (w) => !!w && !w.isDestroyed();
+
 // { say, secs, anim, sound, hold } to the pet window
 function act(a) {
   const win = petWindow();
@@ -344,7 +346,8 @@ function init() {
   desk.init({ act, petName, petBounds: () => petWindow()?.getBounds() });
   toys.init({
     act,
-    platforms: (list) => petWindow()?.webContents.send('platforms', list),
+    platforms: (list) => alive(petWindow()) && petWindow().webContents.send('platforms', list),
+    raisePet: () => alive(petWindow()) && petWindow().moveTop(),
     petBounds: () => petWindow()?.getBounds(),
     panelOpen: () => !!(panel && !panel.isDestroyed() && panel.isVisible()),
     ask: (text) => {
