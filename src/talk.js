@@ -86,7 +86,20 @@ function runEffects(v) {
     announced.add(fx.key);
     if (fx.kind === 'wear') effectTimers.push(setTimeout(() => talk.pet({ kind: 'wear', item: fx.item }), 600));
     else if (fx.kind === 'sticky' && ++notes <= 2) effectTimers.push(setTimeout(() => talk.sticky(fx.text, fx.color), 1500));
-    else if (fx.kind === 'reminder' && ++reminders <= 2) {
+    else if (fx.kind === 'guard') {
+      const s = getState(fx.key, { id: null, stopped: false });
+      effectTimers.push(
+        setTimeout(async () => {
+          if (s.stopped) return;
+          const id = await talk.guard(fx.apps, fx.minutes, fx.warning);
+          if (!id) {
+            s.stopped = true; // no way to watch windows on this system
+            draw();
+          } else if (s.stopped) talk.stopGuard(id);
+          else s.id = id;
+        }, 1500),
+      );
+    } else if (fx.kind === 'reminder' && ++reminders <= 2) {
       const s = getState(fx.key, { id: null, cancelled: false });
       effectTimers.push(
         setTimeout(async () => {
@@ -224,6 +237,12 @@ function onEvent(ev) {
     draw();
   } else if (ev.kind === 'wear') {
     talk.pet({ kind: 'wear', item: ev.item });
+  } else if (ev.kind === 'stop-guard') {
+    const s = states.get(ev.key);
+    if (!s) return;
+    s.stopped = true;
+    if (s.id) talk.stopGuard(s.id);
+    draw();
   } else if (ev.kind === 'cancel-reminder') {
     const s = states.get(ev.key);
     if (!s) return;

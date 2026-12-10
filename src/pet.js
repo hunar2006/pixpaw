@@ -172,6 +172,16 @@ async function start() {
       dir = gotoX < x ? -1 : 1;
       setState('goto', 15);
     }
+    // busted: yell, then a big jump straight up (the guard caught you on YouTube)
+    if (a.leap && state !== 'drag') {
+      if (a.say) say(a.say, a.secs || 3);
+      if (a.sound) sound(a.sound);
+      if (state !== 'fall') {
+        vy = -1250;
+        setState('fall');
+      }
+      return;
+    }
     if (['drag', 'fall', 'land'].includes(state)) return;
     if (a.say) say(a.say, a.secs || 3);
     else if ('say' in a) bubbleT = 0.001; // empty say: clear the bubble

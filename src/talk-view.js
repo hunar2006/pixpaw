@@ -134,6 +134,24 @@
           { ...extra, fx: { kind: 'drawhat', rows, done: !node.partial, live: true } },
         );
       }
+      case 'Guard': {
+        const apps = arr(p.apps).map(str).filter(Boolean).slice(0, 8);
+        const minutes = Math.min(120, Math.max(1, Number(p.minutes) || 25));
+        const s = state(key, { id: null, stopped: false });
+        return h(
+          'div',
+          base(`guard${s.stopped ? ' cancelled' : ''}`),
+          [
+            t('span', 'eye', ''),
+            h('div', 'reminder-body', [
+              t('div', 'reminder-when', s.stopped ? 'guard off' : `on guard · ${minutes} min`),
+              t('div', '', apps.length ? `no ${apps.join(', ')}` : 'no distractions'),
+            ]),
+            s.stopped ? null : t('button', 'btn secondary', 'off', { ev: { kind: 'stop-guard', key } }),
+          ],
+          { ...extra, fx: { kind: 'guard', apps, minutes, warning: str(p.warning), done: !node.partial } },
+        );
+      }
       case 'Reminder': {
         const minutes = Math.min(1440, Math.max(0.1, Number(p.minutes) || 0));
         const s = state(key, { id: null, cancelled: false });

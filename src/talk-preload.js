@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('talk', {
   sticky: (text, color) => ipcRenderer.send('talk-sticky', text, color),
   remind: (minutes, text) => ipcRenderer.invoke('talk-remind', minutes, text),
   cancelReminder: (id) => ipcRenderer.send('talk-cancel-reminder', id),
+  guard: (apps, minutes, warning) => ipcRenderer.invoke('talk-guard', apps, minutes, warning),
+  stopGuard: (id) => ipcRenderer.send('talk-guard-stop', id),
   on: (channel, fn) => {
     if (['talk-update', 'talk-tail', 'talk-asked'].includes(channel)) ipcRenderer.on(channel, (_e, v) => fn(v));
   },

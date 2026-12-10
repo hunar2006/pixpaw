@@ -69,7 +69,29 @@ const DrawHat = comp(
   'Draw your own pixel hat or head accessory, which the pet puts on. rows: up to 10 strings of up to 12 letters, one letter per pixel, top row first. Colors: W white, K black, R red, O orange, Y yellow, G green, L light blue, B blue, P pink, N brown, . empty',
 );
 
-const leaf = [Text, List, Checklist, Stat, Progress, Table, Timer, Choice, Sticky, Reminder, Wear, DrawHat, Button, Buttons];
+const Guard = comp(
+  'Guard',
+  { apps: z.array(z.string()), minutes: z.number().optional(), warning: z.string().optional() },
+  'The pet guards your focus: if a window from these apps (e.g. YouTube, X, Reddit) comes to the front during the next minutes, it jumps up and yells the warning (max 5 words). Use with a focus Timer when the user wants to avoid distractions',
+);
+
+const leaf = [
+  Text,
+  List,
+  Checklist,
+  Stat,
+  Progress,
+  Table,
+  Timer,
+  Choice,
+  Sticky,
+  Reminder,
+  Wear,
+  DrawHat,
+  Guard,
+  Button,
+  Buttons,
+];
 const Row = comp(
   'Row',
   { children: z.array(z.union([Stat.ref, Progress.ref, Text.ref, Button.ref])) },
@@ -128,6 +150,7 @@ function systemPrompt({ petName = 'Kitten', now = new Date() } = {}) {
       'When the user wants to focus, study or rest, include a Timer. When they list tasks, use a Checklist.',
       'When the user celebrates, mentions a holiday, or wins something, add a Wear hat (santa for Christmas).',
       'When the user wants you to wear anything else (a frog, sunglasses, a tiny cake), draw it with DrawHat: chunky, symmetrical, outlined shapes read best.',
+      'When the user wants to focus or study, add a Guard for the usual distractions (YouTube, X, Reddit, or the ones they name), with the same minutes as the Timer.',
       'When the user says "remind me", use a Reminder. When they want to jot something down or remember it, use a Sticky. Never use these unasked.',
       'End with Buttons that offer useful follow ups (ToAssistant) and sometimes a fun @PetDo move.',
     ],

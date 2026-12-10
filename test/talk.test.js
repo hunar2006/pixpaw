@@ -215,3 +215,15 @@ test('DrawHat draws a pixel grid, fills in while streaming, and is a live effect
   assert.strictEqual(all(end).filter((n) => n.tag === 'i').length, 9);
   assert.deepStrictEqual(effects(end)[0], { key: 'h', kind: 'drawhat', rows: ['.G.', 'GWG', 'GGG'], done: true, live: true });
 });
+
+test('Guard matches distracting window titles, and never its own windows', () => {
+  const { matcher } = require('../src/talk/guard');
+  const bad = matcher(['YouTube', 'X', 'Reddit']);
+  assert.ok(bad('lofi beats to study to - YouTube - Google Chrome'));
+  assert.ok(bad('Home / X — Mozilla Firefox'));
+  assert.ok(bad('r/cats - Reddit'));
+  assert.ok(!bad('main.js - pixpaw - Visual Studio Code'));
+  assert.ok(!bad('Windows x64 build log'));
+  assert.ok(!bad('Pixpaw Talk YouTube'));
+  assert.ok(!bad(''));
+});

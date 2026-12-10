@@ -114,8 +114,9 @@ dance = Button("Do a dance", @PetDo("play"))`;
     match: /focus|study|pomodoro|work|exam|final/i,
     text: `root = Stack([pet, card, btns])
 pet = Pet("Locking in with you!", "proud")
-card = Card([timer, tips], "Focus session", "info")
+card = Card([timer, guard, tips], "Focus session", "info")
 timer = Timer(25, "Deep work")
+guard = Guard(["YouTube", "X", "Reddit"], 25, "HEY! No YouTube!")
 tips = Checklist(["Phone face down", "One tab open", "Water bottle filled"], "Before you start")
 btns = Buttons([longer, cheer])
 longer = Button("Make it 50 min", @ToAssistant("Make the focus timer 50 minutes"), "secondary")

@@ -11,6 +11,7 @@ const { petWindow } = require('../windows');
 const { loadPet } = require('../pets');
 const desk = require('./desk');
 const toys = require('./toys');
+const guard = require('./guard');
 
 const HOTKEY = 'CommandOrControl+Shift+Space';
 const PANEL_W = 380,
@@ -379,6 +380,15 @@ function init() {
   });
   ipcMain.handle('talk-remind', (_e, minutes, text) => desk.addReminder(minutes, String(text || '')));
   ipcMain.on('talk-cancel-reminder', (_e, id) => desk.cancelReminder(String(id)));
+  guard.init({
+    act,
+    notify: (text) =>
+      Notification.isSupported() && new Notification({ title: `${petName()} caught you!`, body: text, silent: true }).show(),
+  });
+  ipcMain.handle('talk-guard', (_e, apps, minutes, warning) =>
+    guard.start({ apps: Array.isArray(apps) ? apps.map(String) : [], minutes, warning: String(warning || '') }),
+  );
+  ipcMain.on('talk-guard-stop', (_e, id) => guard.stop(String(id)));
 
   // another app may own the hotkey; fall back to Ctrl+Alt+Space and tell the panel which one works
   hotkey = [HOTKEY, 'CommandOrControl+Alt+Space'].find((k) => globalShortcut.register(k, togglePanel)) || null;
