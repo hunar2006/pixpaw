@@ -47,7 +47,7 @@ The model never writes paragraphs. It writes [OpenUI Lang](https://www.openui.co
 | Ollama (offline)     | Install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b`, pick Ollama, done |
 | Custom               | Any server with `/chat/completions`                                                   |
 
-Keys are stored encrypted with your OS keychain, and only your question goes to the provider you pick.
+Keys are stored encrypted with your OS keychain, and only your question goes to the provider you pick. The OpenUI parser runs locally and sends nothing at runtime. (Its npm install step sends one anonymous install ping; set `OPENUI_TELEMETRY_DISABLED=1` before `npm install` to skip it.)
 
 ## Making pets
 
