@@ -9,6 +9,7 @@ const store = require('../settings');
 const { settings } = store;
 const { petWindow } = require('../windows');
 const { loadPet } = require('../pets');
+const desk = require('./desk');
 
 const HOTKEY = 'CommandOrControl+Shift+Space';
 const PANEL_W = 380,
@@ -260,6 +261,13 @@ function init() {
         new Notification({ title: petName(), body: `${a.label || 'Timer'} is done!`, silent: true }).show();
     } else if (a.kind === 'checklist-done') act({ say: 'all done! yay!', secs: 4, anim: 'play', sound: 'smile' });
   });
+
+  desk.init({ act, petName, petBounds: () => petWindow()?.getBounds() });
+  ipcMain.on('talk-sticky', (_e, text, color) => {
+    if (typeof text === 'string' && text.trim()) desk.addSticky(text, color);
+  });
+  ipcMain.handle('talk-remind', (_e, minutes, text) => desk.addReminder(minutes, String(text || '')));
+  ipcMain.on('talk-cancel-reminder', (_e, id) => desk.cancelReminder(String(id)));
 
   if (!globalShortcut.register(HOTKEY, togglePanel)) console.warn(`Pixpaw Talk: couldn't register ${HOTKEY}`);
   app.on('will-quit', () => globalShortcut.unregisterAll());

@@ -9,5 +9,8 @@ contextBridge.exposeInMainWorld('talk', {
   close: () => ipcRenderer.send('talk-close'),
   openUrl: (url) => ipcRenderer.send('talk-open-url', url),
   pet: (a) => ipcRenderer.send('talk-pet', a),
+  sticky: (text, color) => ipcRenderer.send('talk-sticky', text, color),
+  remind: (minutes, text) => ipcRenderer.invoke('talk-remind', minutes, text),
+  cancelReminder: (id) => ipcRenderer.send('talk-cancel-reminder', id),
   on: (channel, fn) => ipcRenderer.on(channel, (_e, v) => fn(v)),
 });

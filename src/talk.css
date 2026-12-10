@@ -504,3 +504,63 @@ select {
   height: 18px;
   font-size: 10px;
 }
+
+.sticky-preview {
+  align-self: flex-start;
+  max-width: 240px;
+  padding: 10px 12px 8px;
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  background: #ffe680;
+  rotate: -1.5deg;
+  font-weight: 600;
+}
+.note-pink {
+  background: #ffb3c8;
+}
+.note-blue {
+  background: #a9d6ff;
+}
+.note-green {
+  background: #b8eaa8;
+}
+.sticky-tag {
+  margin-top: 4px;
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.reminder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: var(--px) solid var(--ink);
+  background: #fff;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.reminder-body {
+  flex: 1;
+  font-weight: 600;
+}
+.reminder-when {
+  font:
+    bold 11px ui-monospace,
+    Consolas,
+    monospace;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.reminder.cancelled {
+  opacity: 0.55;
+}
+.bell {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background:
+    radial-gradient(circle at 50% 92%, var(--accent) 16%, transparent 18%),
+    radial-gradient(ellipse 45% 55% at 50% 50%, var(--warn) 95%, transparent 100%);
+  border-bottom: 3px solid var(--ink);
+}

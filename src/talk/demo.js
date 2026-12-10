@@ -2,6 +2,21 @@
 // (and can be filmed) with no API key and no network. Picked by keywords in the last user message.
 const ANSWERS = [
   {
+    match: /1 min to stretch/i,
+    text: `root = Stack([pet, rm])
+pet = Pet("Stretch time soon!", "playful")
+rm = Reminder(1, "Stand up and stretch!")`,
+  },
+  {
+    match: /remind|remember|note|water/i,
+    text: `root = Stack([pet, rm, note, btns])
+pet = Pet("I won't forget!", "proud")
+rm = Reminder(20, "Drink some water!")
+note = Sticky("Drink water every hour", "blue")
+btns = Buttons([sooner])
+sooner = Button("Remind me in 1 min", @ToAssistant("remind me in 1 min to stretch"), "secondary")`,
+  },
+  {
     match: /50 min/i,
     text: `root = Stack([pet, card])
 pet = Pet("Big brain mode!", "excited")
@@ -66,7 +81,7 @@ const FALLBACK = `root = Stack([pet, card, pick])
 pet = Pet("Hi! Ask me stuff!", "curious")
 card = Card([t], "I answer with buttons, not walls of text")
 t = Text("Try planning your day, starting a focus timer, or telling me how you feel.", "small")
-pick = Choice("Try one", ["Plan my day", "Help me focus", "I'm tired", "Tell me a joke"])`;
+pick = Choice("Try one", ["Plan my day", "Help me focus", "Remind me to drink water", "Tell me a joke"])`;
 
 const sleep = (ms, signal) =>
   new Promise((resolve, reject) => {

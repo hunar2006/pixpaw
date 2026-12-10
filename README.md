@@ -32,7 +32,7 @@ The kitten appears above your taskbar. Right click it (or the tray icon) for eve
 
 ## Ask your pet (it answers with UI)
 
-Press **Ctrl+Shift+Space** (Cmd+Shift+Space on Mac), double click the pet, or right click → **Ask me anything…**. A panel pops up next to your pet. Ask "plan my day" and you get a checklist you can tick. Ask "help me focus" and you get a real timer. Say you're tired and it gives you a breathing timer and a few choices. The pet acts it out too: it says its line in its speech bubble, cheers when you tick everything off, and does a dance when the timer ends.
+Press **Ctrl+Shift+Space** (Cmd+Shift+Space on Mac), double click the pet, or right click → **Ask me anything…**. A panel pops up next to your pet. Ask "plan my day" and you get a checklist you can tick. Ask "help me focus" and you get a real timer. Say you're tired and it gives you a breathing timer and a few choices. Ask it to remind you of something and it comes back later, or to note something and it pins a real sticky note on your desktop. The pet acts it out too: it says its line in its speech bubble, cheers when you tick everything off, and does a dance when the timer ends.
 
 ![Pixpaw Talk](docs/talk.png)
 

@@ -64,9 +64,44 @@
           [t('span', 'paw', ''), t('span', 'petline-text', p.text)],
           {
             ...extra,
-            pet: { text: str(p.text), mood: str(p.mood) || 'happy', done: !node.partial },
+            fx: { kind: 'line', text: str(p.text), mood: str(p.mood) || 'happy', done: !node.partial },
           },
         );
+      case 'Sticky': {
+        const color = ['yellow', 'pink', 'blue', 'green'].includes(p.color) ? p.color : 'yellow';
+        return h(
+          'div',
+          base(`sticky-preview note-${color}`),
+          [t('div', 'sticky-text', p.text), t('div', 'sticky-tag', 'pinned to your desktop')],
+          {
+            ...extra,
+            fx: { kind: 'sticky', text: str(p.text), color, done: !node.partial },
+          },
+        );
+      }
+      case 'Reminder': {
+        const minutes = Math.min(1440, Math.max(0.1, Number(p.minutes) || 0));
+        const s = state(key, { id: null, cancelled: false });
+        const when =
+          minutes < 1
+            ? `${Math.round(minutes * 60)} sec`
+            : minutes < 120
+              ? `${Math.round(minutes)} min`
+              : `${+(minutes / 60).toFixed(1)} h`;
+        return h(
+          'div',
+          base(`reminder${s.cancelled ? ' cancelled' : ''}`),
+          [
+            t('span', 'bell', ''),
+            h('div', 'reminder-body', [
+              t('div', 'reminder-when', s.cancelled ? 'cancelled' : `in ${when}`),
+              t('div', '', p.text),
+            ]),
+            s.cancelled ? null : t('button', 'btn secondary', 'cancel', { ev: { kind: 'cancel-reminder', key } }),
+          ],
+          { ...extra, fx: { kind: 'reminder', minutes, text: str(p.text), done: !node.partial } },
+        );
+      }
       case 'Text':
         return t('p', base(`text size-${str(p.size) || 'normal'}`), p.text, extra);
       case 'List':
@@ -202,15 +237,16 @@
     }
   }
 
-  // every Pet line in the tree, in order
-  function petLines(v, out = []) {
+  // side effects in the tree, in order: Pet lines, sticky notes, reminders. talk.js runs each once.
+  function effects(v, out = []) {
     if (!v) return out;
-    if (v.pet) out.push({ key: v.key, ...v.pet });
-    for (const k of v.kids || []) petLines(k, out);
+    if (v.fx) out.push({ key: v.key, ...v.fx });
+    for (const k of v.kids || []) effects(k, out);
     return out;
   }
+  const petLines = (v) => effects(v).filter((e) => e.kind === 'line');
 
-  const api = { view, actionSteps, petLines, fmt, str };
+  const api = { view, actionSteps, effects, petLines, fmt, str };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TalkView = api;
 })(typeof window !== 'undefined' ? window : globalThis);

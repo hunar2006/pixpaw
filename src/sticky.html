@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <title>Note</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        user-select: none;
+        font:
+          600 14px 'Segoe UI',
+          system-ui,
+          sans-serif;
+        color: #1e161e;
+      }
+      #note {
+        position: absolute;
+        inset: 4px 8px 8px 4px;
+        padding: 22px 12px 10px;
+        border: 3px solid #1e161e;
+        box-shadow: 4px 4px 0 #1e161e;
+        background: #ffe680;
+        -webkit-app-region: drag;
+        animation: drop 0.35s steps(5) both;
+        overflow: hidden;
+        word-wrap: break-word;
+        line-height: 1.35;
+      }
+      .pink #note {
+        background: #ffb3c8;
+      }
+      .blue #note {
+        background: #a9d6ff;
+      }
+      .green #note {
+        background: #b8eaa8;
+      }
+      #pin {
+        position: absolute;
+        top: 6px;
+        left: 50%;
+        width: 10px;
+        height: 10px;
+        margin-left: -5px;
+        background: #b4521f;
+        border: 2px solid #1e161e;
+      }
+      #x {
+        -webkit-app-region: no-drag;
+        position: absolute;
+        top: 3px;
+        right: 4px;
+        width: 20px;
+        height: 18px;
+        padding: 0;
+        border: 2px solid #1e161e;
+        background: transparent;
+        font:
+          bold 11px ui-monospace,
+          monospace;
+        cursor: pointer;
+        opacity: 0;
+      }
+      #note:hover #x {
+        opacity: 1;
+      }
+      @keyframes drop {
+        from {
+          transform: translateY(-30px) rotate(-6deg);
+          opacity: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="note"><span id="pin"></span><button id="x" title="Done, remove it">x</button><span id="text"></span></div>
+    <script src="sticky.js"></script>
+  </body>
+</html>

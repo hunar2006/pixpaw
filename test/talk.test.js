@@ -5,7 +5,7 @@ const { createParser, createStreamingParser } = require('@openuidev/lang-core');
 const { library, systemPrompt, EXAMPLE } = require('../src/talk/library');
 const { cleanOpenUI, readSSE, repairNote } = require('../src/talk/llm');
 const { ANSWERS, FALLBACK, pickAnswer, demoAnswer } = require('../src/talk/demo');
-const { view, actionSteps, petLines, fmt } = require('../src/talk-view');
+const { view, actionSteps, petLines, effects, fmt } = require('../src/talk-view');
 
 const schema = library.toJSONSchema();
 const parse = (src) => createParser(schema, 'Stack').parse(src);
@@ -33,7 +33,8 @@ test('the prompt example and every demo answer parse with no errors and reach ev
     assert.deepStrictEqual(r.meta.unresolved, [], src.slice(0, 40));
     // and the view builder draws a Pet line first
     const v = view(r.root, stateStore());
-    assert.strictEqual(v.kids[0].pet?.done, true);
+    assert.strictEqual(v.kids[0].fx?.kind, 'line');
+    assert.strictEqual(v.kids[0].fx?.done, true);
   }
 });
 
@@ -84,7 +85,7 @@ ch = Choice("Pick", ["one", "two"])`);
       { type: 'ask', message: 'two' },
     ],
   );
-  assert.deepStrictEqual(petLines(v), [{ key: 'pet', text: 'hi', mood: 'excited', done: true }]);
+  assert.deepStrictEqual(petLines(v), [{ key: 'pet', kind: 'line', text: 'hi', mood: 'excited', done: true }]);
   assert.match(byClass(v, 'card')[0].cls, /tone-info/);
 
   // ticking every item marks the list done; a running timer keeps its time across re-renders
@@ -169,4 +170,21 @@ test('repairNote asks for a fix only when something was dropped', () => {
   assert.match(note, /c: field/);
   assert.match(note, /`missing` is used but never defined/);
   assert.match(repairNote('', parse('')), /empty/);
+});
+
+test('Sticky and Reminder become one-time desktop effects', () => {
+  const st = stateStore();
+  const r = parse(`root = Stack([pet, n, rm])
+pet = Pet("Got it!")
+n = Sticky("Buy cat food", "pink")
+rm = Reminder(20, "Drink water")`);
+  const v = view(r.root, st);
+  assert.deepStrictEqual(
+    effects(v).map((e) => e.kind),
+    ['line', 'sticky', 'reminder'],
+  );
+  assert.deepStrictEqual(effects(v)[1], { key: 'n', kind: 'sticky', text: 'Buy cat food', color: 'pink', done: true });
+  assert.strictEqual(byClass(v, 'reminder-when')[0].text, 'in 20 min');
+  st('rm').cancelled = true;
+  assert.strictEqual(byClass(view(r.root, st), 'reminder-when')[0].text, 'cancelled');
 });

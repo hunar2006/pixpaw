@@ -17,6 +17,9 @@ Done, all on branch `burn-the-chat`:
 - `src/talk-view.js` + `src/talk.js` + `src/talk.css`: draws the parsed tree as pixel art widgets while it streams (half arrived parts get a dashed outline), runs timers and checklists, and handles button actions.
 - `src/pet.js`: the pet sits still while the panel is open, says the answer's `Pet(...)` line in its bubble with a matching animation, cheers when a checklist is finished, dances and notifies when a timer ends. Double click the pet to open the panel.
 - Menu item "Ask me anything…", README section, `docs/talk.png`.
+- `src/talk/desk.js`: `Sticky(text, color)` makes the pet pin a real sticky note window on your desktop (draggable, x to remove, survives restarts). `Reminder(minutes, text)` makes the pet come back later with a bubble and a Windows notification, even with the panel closed, and also survives restarts. Both are tested end to end in Electron.
+- A running timer moves to a strip at the top of the panel when you ask something else. Timers keep exact time while the panel is hidden.
+- One automatic repair: if the model's OpenUI Lang has errors, the panel shows what parsed and asks the model once for a fixed version (tested against a fake OpenAI compatible server).
 - Tests: `test/talk.test.js` (12 tests: every demo answer parses with no errors, streaming every prefix, widgets, actions, URL safety, SSE parsing, fence cleanup). `npm test` passes 37 out of 37, and `npm run lint` is clean.
 - An end to end run in real Electron (Linux, xvfb): the panel opens above the pet, the demo answer streams in, the pet says "Locking in with you!", the timer counts, the follow up button asks the next question, and Esc hides the panel.
 
@@ -29,9 +32,8 @@ Not yet checked (needs your Windows PC):
 ## Next ideas, in priority order
 
 1. Test with a real model and tune the prompt (above).
-2. Remember the last answer across panel closes, and let a running timer survive a follow up question.
-3. A few more pet aware components, e.g. `Mood` (the pet's face changes with your day) or `Snack` (feed the pet when a task is done). Reaction is a third of the Wildcard score, so lean into the silly.
-4. Record the demo, publish a release so voters can download an .exe, and post.
+2. A few more pet aware components, e.g. `Mood` (the pet's face changes with your day) or `Snack` (feed the pet when a task is done). Reaction is a third of the Wildcard score, so lean into the silly.
+3. Record the demo, publish a release so voters can download an .exe, and post.
 
 ## Demo video (about 60 seconds)
 
@@ -43,7 +45,8 @@ Record the real desktop on Windows (Win+G or OBS), 1080p, with the kitten on the
 | 4 to 12  | Press Ctrl+Shift+Space. The panel pops up above the pet. Type "help me focus for my final". The timer card builds as it streams |
 | 12 to 20 | Press start. The kitten waves. Cut to the timer ending: the kitten dances, "time's up!", a Windows notification                 |
 | 20 to 32 | "plan my day": a checklist streams in. Tick every item, and the kitten cheers "all done! yay!"                                  |
-| 32 to 42 | "ugh i'm so tired": the kitten cries "Come here, hug!", and a breathing timer and choices appear. Tap "Just a joke"             |
+| 32 to 38 | "remind me to drink water": a sticky note drops onto the desktop, and the reminder is set                                       |
+| 38 to 42 | "ugh i'm so tired": the kitten cries "Come here, hug!", and a breathing timer and choices appear. Tap "Just a joke"             |
 | 42 to 50 | Press `</>` to show the OpenUI Lang streaming behind it. Caption: "the model writes OpenUI Lang, the pet draws it"              |
 | 50 to 60 | Tap "Do a dance". End card: Pixpaw, github.com/hunar2006/pixpaw, built with OpenUI                                              |
 

@@ -45,7 +45,18 @@ const Button = comp(
 );
 const Buttons = comp('Buttons', { buttons: z.array(Button.ref) }, 'A row of buttons');
 
-const leaf = [Text, List, Checklist, Stat, Progress, Table, Timer, Choice, Button, Buttons];
+const Sticky = comp(
+  'Sticky',
+  { text: z.string(), color: z.enum(['yellow', 'pink', 'blue', 'green']).optional() },
+  'The pet pins a real sticky note on the desktop (max 15 words). Only when the user wants to note or remember something',
+);
+const Reminder = comp(
+  'Reminder',
+  { minutes: z.number(), text: z.string() },
+  'The pet comes back after this many minutes and says the text, even if the panel is closed. For "remind me" requests',
+);
+
+const leaf = [Text, List, Checklist, Stat, Progress, Table, Timer, Choice, Sticky, Reminder, Button, Buttons];
 const Row = comp(
   'Row',
   { children: z.array(z.union([Stat.ref, Progress.ref, Text.ref, Button.ref])) },
@@ -100,6 +111,7 @@ function systemPrompt({ petName = 'Kitten', now = new Date() } = {}) {
       'The first child of root is always a Pet(...) in character: playful, warm, short.',
       'Keep every Text under 20 words. Use real content, never placeholders.',
       'When the user wants to focus, study or rest, include a Timer. When they list tasks, use a Checklist.',
+      'When the user says "remind me", use a Reminder. When they want to jot something down or remember it, use a Sticky. Never use these unasked.',
       'End with Buttons that offer useful follow ups (ToAssistant) and sometimes a fun @PetDo move.',
     ],
     examples: [EXAMPLE],

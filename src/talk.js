@@ -47,11 +47,26 @@ function draw() {
   const v = TalkView.view(lastRoot, getState);
   answerEl.replaceChildren(...(v ? [build(v)] : []));
   if (atBottom) scroller.scrollTop = scroller.scrollHeight;
-  // the pet says its line out loud once it has fully streamed in
-  for (const line of TalkView.petLines(v)) {
-    if (!line.done || announced.has(line.key)) continue;
-    announced.add(line.key);
-    if (announced.size === 1) talk.pet({ kind: 'line', text: line.text, mood: line.mood });
+  runEffects(v);
+}
+
+// Each effect runs once, when its component has fully streamed in: the pet says its line, pins a sticky
+// note to the desktop, or sets a reminder. Desktop ones wait a beat so the pet's line is seen first.
+let spoke = false;
+function runEffects(v) {
+  for (const fx of TalkView.effects(v)) {
+    if (!fx.done || announced.has(fx.key)) continue;
+    announced.add(fx.key);
+    if (fx.kind === 'line') {
+      if (!spoke) talk.pet({ kind: 'line', text: fx.text, mood: fx.mood });
+      spoke = true;
+    } else if (fx.kind === 'sticky') setTimeout(() => talk.sticky(fx.text, fx.color), 1500);
+    else if (fx.kind === 'reminder') {
+      const s = getState(fx.key, { id: null, cancelled: false });
+      setTimeout(async () => {
+        if (!s.cancelled) s.id = await talk.remind(fx.minutes, fx.text);
+      }, 1500);
+    }
   }
 }
 
@@ -96,6 +111,7 @@ talk.on('talk-update', (u) => {
     states = new Map();
     seen = new Set();
     announced = new Set();
+    spoke = false;
   }
   if (u.thinking) return thinking();
   lastRoot = u.root;
@@ -160,6 +176,12 @@ function onEvent(ev) {
       Object.assign(s, { running: true, endsAt: Date.now() + s.left * 1000 });
       talk.pet({ kind: 'move', move: 'wave' });
     }
+    draw();
+  } else if (ev.kind === 'cancel-reminder') {
+    const s = states.get(ev.key);
+    if (!s) return;
+    s.cancelled = true;
+    if (s.id) talk.cancelReminder(s.id);
     draw();
   } else if (ev.kind === 'steps') {
     for (const step of ev.steps) {

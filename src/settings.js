@@ -18,6 +18,8 @@ const DEFAULTS = {
   talkBaseUrl: '',
   talkModel: '',
   talkKey: '',
+  talkStickies: [], // sticky notes the pet pinned up: { id, text, color, x, y }
+  talkReminders: [], // { id, at, text }
 };
 
 // one shared object: modules read and change it in place, then call save()
