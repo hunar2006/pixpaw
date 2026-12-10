@@ -88,7 +88,7 @@ def pal_strip(imgs):
         strip.paste(i, (x, 0)); x += i.width
     return strip
 new = [s for cells in rows.values() for s, _, _ in cells]
-pal = pal_strip([sheet] + new).convert('RGB').quantize(64, method=Image.Quantize.MAXCOVERAGE)
+pal = pal_strip([sheet] + new).convert('RGB').quantize(64, method=Image.Quantize.FASTOCTREE)
 
 def place(spr, lift, dx):
     q = spr.convert('RGB').quantize(palette=pal, dither=Image.Dither.NONE).convert('RGBA')
