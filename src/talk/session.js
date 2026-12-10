@@ -325,7 +325,8 @@ function init() {
     if (a.kind === 'line') act(petLine(a.text, a.mood));
     else if (a.kind === 'move' && a.move === 'knock') {
       if (!toys.knockNow()) act({ say: 'nothing to knock!', secs: 2, anim: 'cry' });
-    } else if (a.kind === 'move' && MOVES.includes(a.move))
+    } else if (a.kind === 'move' && a.move === 'sleep') act({ nap: 12, say: 'nap time...', secs: 2 });
+    else if (a.kind === 'move' && MOVES.includes(a.move))
       act({ anim: a.move, secs: 2.5, sound: a.move === 'cry' ? 'cry' : 'wave' });
     else if (a.kind === 'timer-done') {
       act({ say: "time's up!", secs: 5, anim: 'play', sound: 'warn' });
@@ -343,6 +344,7 @@ function init() {
   desk.init({ act, petName, petBounds: () => petWindow()?.getBounds() });
   toys.init({
     act,
+    platforms: (list) => petWindow()?.webContents.send('platforms', list),
     petBounds: () => petWindow()?.getBounds(),
     panelOpen: () => !!(panel && !panel.isDestroyed() && panel.isVisible()),
     ask: (text) => {

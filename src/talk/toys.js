@@ -10,7 +10,7 @@ const toys = new Map(); // id -> toy
 let loop = null,
   nextKnock = 0,
   knock = null, // { id, dir } while the cat walks over
-  hooks = { act: () => {}, petBounds: () => null, panelOpen: () => false, ask: () => {} },
+  hooks = { act: () => {}, petBounds: () => null, panelOpen: () => false, ask: () => {}, platforms: () => {} },
   seq = 0;
 
 // the screen a toy is over (its work area: the floor is the top of the taskbar)
@@ -121,7 +121,21 @@ function step(dt) {
       t.win.setBounds({ x: Math.round(t.x), y: Math.round(t.y), width: t.w, height: t.h });
     }
   }
+  sendPlatforms();
   maybeKnock();
+}
+
+// tell the pet where the cards are, so it can stand and nap on them (only when something changed)
+let lastPlatforms = '';
+function sendPlatforms() {
+  const list = [...toys.values()]
+    .filter((t) => !t.held && !t.knocked && !t.win.isDestroyed())
+    .map((t) => ({ x: Math.round(t.x + 2), y: Math.round(t.y + 2), w: t.w - 12 }));
+  const key = JSON.stringify(list);
+  if (key !== lastPlatforms) {
+    lastPlatforms = key;
+    hooks.platforms(list);
+  }
 }
 
 function startLoop() {
@@ -132,6 +146,7 @@ function startLoop() {
     step(Math.min(0.05, (now - last) / 1000));
     last = now;
     if (!toys.size) {
+      sendPlatforms();
       clearInterval(loop);
       loop = null;
     }
@@ -142,6 +157,7 @@ function startLoop() {
 
 // every so often the cat picks a toy resting on the taskbar, walks up to it and bats it toward the nearest edge
 function maybeKnock() {
+  if (knock && Date.now() - knock.at > 15000) knock = null; // the cat got distracted on the way
   if (knock || Date.now() < nextKnock || hooks.panelOpen()) return;
   const pb = hooks.petBounds();
   const resting = [...toys.values()].filter((t) => t.onFloor && !t.held);
@@ -157,7 +173,7 @@ function knockToy(t) {
   const dir = t.x + t.w / 2 < wa.x + wa.width / 2 ? -1 : 1; // push toward the closer edge
   // stand just beside the toy, on the far side from that edge (the pet window is wider than the cat)
   const target = dir < 0 ? t.x + t.w - pb.width * 0.25 : t.x - pb.width * 0.75;
-  knock = { id: t.id, dir };
+  knock = { id: t.id, dir, at: Date.now() };
   hooks.act({
     goto: Math.round(Math.min(Math.max(target, wa.x), wa.x + wa.width - pb.width)),
     face: dir,

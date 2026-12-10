@@ -89,7 +89,22 @@ function drawHat(cell) {
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-const floorY = () => area.y + area.height - H;
+// dropped answer cards are platforms: the cat stands, walks and naps on them. [{ x, y, w }] in screen px
+let platforms = [];
+const FEET = 3; // the sprite's paws sit this far above the bottom of the window
+const floorY = () => {
+  let f = area.y + area.height - H;
+  const cx = x + W / 2;
+  for (const p of platforms) if (cx > p.x + 12 && cx < p.x + p.w - 12 && p.y - H + FEET >= y - 6) f = Math.min(f, p.y - H + FEET);
+  return f;
+};
+const onPlatform = () => floorY() < area.y + area.height - H;
+// the highest card under the cat's middle, wherever the cat is (for hopping up), or null
+const platformTop = () => {
+  const cx = x + W / 2;
+  const tops = platforms.filter((p) => cx > p.x + 12 && cx < p.x + p.w - 12).map((p) => p.y - H + FEET);
+  return tops.length ? Math.min(...tops) : null;
+};
 const clampX = () => {
   x = Math.min(Math.max(x, area.x), area.x + area.width - W);
 };
@@ -111,6 +126,7 @@ async function start() {
     if (!s.roam && state === 'walk') setState('idle', 2);
   });
   api.on('pet', (p) => setPet(p));
+  api.on('platforms', (list) => (platforms = Array.isArray(list) ? list : []));
   api.on('say', (t) => (typeof t === 'string' ? say(t, 2.5) : say(t.text, t.secs)));
   // Pixpaw Talk asks the pet to react: { say, secs, anim, sound, hold }
   api.on('act', (a) => {
@@ -119,7 +135,9 @@ async function start() {
       if (held && state === 'walk') setState('sit', 3);
     }
     if ('wear' in a) hat = HATS[a.wear] ? a.wear : null; // hats go on even mid drag
+    if (a.nap && !['drag', 'fall', 'land'].includes(state)) nap(a.nap);
     if ('goto' in a && !['drag', 'fall', 'land'].includes(state)) {
+      napAfter = false;
       gotoX = a.goto;
       gotoFace = a.face || 0;
       dir = gotoX < x ? -1 : 1;
@@ -221,6 +239,32 @@ function react() {
   sound(r);
 }
 
+// walked up to a card that's higher than the ground under it: jump onto it
+function hopUp() {
+  const top = platformTop();
+  if (top == null || top >= y - 6 || y - top > 450) return false;
+  vy = -Math.sqrt(2 * 1800 * (y - top + 20));
+  if (state === 'goto') keepGoing = true;
+  setState('fall');
+  sound('pick');
+  return true;
+}
+let keepGoing = false, // a hop in the middle of a goto: carry on afterwards
+  napAfter = false, // the goto is a walk to bed
+  napUntil = 0; // a nap asked for on purpose lasts a while even if you're typing
+
+// go to sleep, on a card if there is one
+function nap(secs) {
+  napUntil = performance.now() + secs * 1000;
+  const bed = !onPlatform() && platforms.length ? platforms[Math.floor(Math.random() * platforms.length)] : null;
+  if (bed) {
+    gotoX = bed.x + bed.w / 2 - W / 2;
+    gotoFace = 0;
+    napAfter = true;
+    setState('goto', 12);
+  } else setState('sleep');
+}
+
 function tick(dt) {
   if (!pet) return;
 
@@ -231,8 +275,18 @@ function tick(dt) {
       idleSecs = v;
     });
   }
-  if (['idle', 'walk', 'sit', 'play'].includes(state) && idleSecs > NAP_AFTER) setState('sleep');
-  else if (state === 'sleep' && idleSecs < 2) {
+  if (['idle', 'walk', 'sit', 'play'].includes(state) && idleSecs > NAP_AFTER) {
+    // a card on the taskbar is the comfiest bed: walk over, hop up, then nap
+    if (!held) nap(0);
+    else setState('sleep');
+  }
+  // the ground moved away (a card got knocked or picked up), or the cat walked off an edge: fall
+  if (['idle', 'walk', 'sit', 'play', 'sleep', 'react', 'goto'].includes(state) && y < floorY() - 3) {
+    if (state === 'sleep') say('!?', 1.5);
+    if (state === 'goto') keepGoing = true; // walked off a card on the way somewhere: keep going after landing
+    vy = 0;
+    setState('fall');
+  } else if (state === 'sleep' && idleSecs < 2 && performance.now() > napUntil) {
     setState('idle', 2);
     say('*yawn*');
   }
@@ -257,6 +311,7 @@ function tick(dt) {
     case 'walk':
       play('walk');
       x += 60 * dir * dt;
+      if (hopUp()) break;
       if (x <= area.x) dir = 1;
       if (x >= area.x + area.width - W) dir = -1;
       clampX();
@@ -270,9 +325,15 @@ function tick(dt) {
       dir = dx < 0 ? -1 : 1;
       x += Math.sign(dx) * Math.min(Math.abs(dx), 150 * dt);
       clampX();
+      if (hopUp()) break;
       y = floorY();
       if (Math.abs(gotoX - x) < 2 || timer <= 0) {
         gotoX = null;
+        if (napAfter) {
+          napAfter = false;
+          setState('sleep');
+          break;
+        }
         if (gotoFace) dir = gotoFace;
         play('play');
         setState('react', 1.2);
@@ -313,7 +374,11 @@ function tick(dt) {
     case 'land':
       play('fall');
       fixedFrame = 1;
-      if (timer <= 0) setState('idle', rand(1, 3));
+      if (timer <= 0) {
+        if (keepGoing && gotoX != null) setState('goto', 10);
+        else setState('idle', rand(1, 3));
+        keepGoing = false;
+      }
       break;
   }
 

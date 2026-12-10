@@ -115,9 +115,10 @@ todo = Checklist(["Finish the MP", "Reply to emails", "Gym at 6", "Call home"], 
 stats = Row([s1, s2])
 s1 = Stat("Tasks", "4")
 s2 = Stat("Free time", "2h", "after 7pm")
-btns = Buttons([shorter, focus])
+btns = Buttons([shorter, focus, nap])
 shorter = Button("Make it shorter", @ToAssistant("Make the plan shorter"), "secondary")
-focus = Button("Start focusing", @ToAssistant("Start a focus session"))`,
+focus = Button("Start focusing", @ToAssistant("Start a focus session"))
+nap = Button("Nap on it", @PetDo("sleep"), "secondary")`,
   },
   {
     match: /sad|tired|stress|bad day|anxious|burn/i,

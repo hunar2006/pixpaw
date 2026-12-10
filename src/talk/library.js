@@ -86,7 +86,8 @@ const Stack = comp(
 
 const PetDo = defineAction({
   name: 'PetDo',
-  description: 'Make the pet do a move on the desktop; knock = bat a dropped card off the screen',
+  description:
+    'Make the pet do a move on the desktop; knock = bat a dropped card off the screen; sleep = nap (on a dropped card if there is one)',
   params: z.object({ move: z.enum(MOVES) }),
 });
 
