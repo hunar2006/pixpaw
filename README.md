@@ -36,7 +36,7 @@ Press **Ctrl+Shift+Space** (Cmd+Shift+Space on Mac), double click the pet, or ri
 
 Press **drop** in the panel and the answer's cards fall out onto your taskbar as real little windows. They stack, keep working (a timer keeps ticking), and you can pick them up and throw them. And every so often the cat walks over and knocks one off the screen, because it's a cat. It also hops up onto the cards, and when you've been away for a while it naps on one. Pick that card up and it falls off, surprised. The pet acts it out too: it says its line in its speech bubble, cheers when you tick everything off, and does a dance when the timer ends.
 
-![Pixpaw Talk: the pet answers with a checklist, puts on a santa hat, and pins a sticky note](docs/talk.gif)
+![Pixpaw Talk recorded running: a santa hat, a sticky note, cards dropped on the taskbar, the cat knocking one off and napping on another](docs/talk.gif)
 
 The model never writes paragraphs. It writes [OpenUI Lang](https://www.openui.com/docs/openui-lang/syntax), a few lines that describe an interface, and Pixpaw draws it in pixel art **while it streams in**. Buttons can ask a follow up (`@ToAssistant`), open a link (`@OpenUrl`), or make the pet move (`@PetDo("play")`). Press `</>` in the panel to see the OpenUI Lang behind each answer.
 
