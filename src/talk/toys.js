@@ -214,10 +214,10 @@ function init(h) {
       b = t.trail[t.trail.length - 1];
     const secs = a && b ? (b.at - a.at) / 1000 : 0;
     t.held = false;
-    t.vx = secs > 0.01 ? Math.max(-2500, Math.min(2500, (b.x - a.x) / secs)) : 0;
-    t.vy = secs > 0.01 ? Math.max(-2500, Math.min(2500, (b.y - a.y) / secs)) : 0;
-    // thrown hard off the side: let it go
-    if (Math.abs(t.vx) > 1800) t.knocked = true;
+    t.vx = secs > 0.01 ? Math.max(-2200, Math.min(2200, (b.x - a.x) / secs)) : 0;
+    t.vy = secs > 0.01 ? Math.max(-1800, Math.min(1800, (b.y - a.y) / secs)) : 0;
+    // flung hard sideways: let it fly off the screen
+    if (Math.abs(t.vx) > 1700) t.knocked = true;
   });
   ipcMain.on('toy-close', (e, id) => remove(id));
   ipcMain.on('toy-ask', (e, text) => typeof text === 'string' && hooks.ask(text.slice(0, 500)));
