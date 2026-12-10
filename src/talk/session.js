@@ -358,7 +358,7 @@ function init() {
     act,
     platforms: (list) => alive(petWindow()) && petWindow().webContents.send('platforms', list),
     raisePet: () => alive(petWindow()) && petWindow().moveTop(),
-    petBounds: () => petWindow()?.getBounds(),
+    petBounds: () => (alive(petWindow()) && petWindow().isVisible() ? petWindow().getBounds() : null),
     panelOpen: () => !!(panel && !panel.isDestroyed() && panel.isVisible()),
     ask: (text) => {
       openPanel();

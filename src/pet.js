@@ -38,7 +38,9 @@ let lastPos = '';
 let held = false; // the talk panel is open: stay put next to it
 let hat = null;
 let gotoX = null, // walking somewhere on purpose (to knock a card off the screen)
-  gotoFace = 0; // which way to face on arrival // an accessory an answer put on the pet (Wear), drawn on top of its head
+  gotoFace = 0,
+  gotoTrip = null,
+  gotoUntil = 0;
 
 // tiny pixel hats, one character per pixel; each gets a dark outline when drawn
 const HAT_COLORS = {
@@ -169,12 +171,9 @@ async function start() {
       hat = 'custom';
     }
     if (a.nap && !['drag', 'fall', 'land'].includes(state)) nap(a.nap);
-    if ('goto' in a && !['drag', 'fall', 'land'].includes(state)) {
+    if ('goto' in a && state !== 'drag') {
       napAfter = null;
-      gotoX = a.goto;
-      gotoFace = a.face || 0;
-      dir = gotoX < x ? -1 : 1;
-      setState('goto', 15);
+      walkTo(a.goto, a.face || 0, a.walkSecs, a.trip);
     }
     // busted: yell, then a big jump straight up (the guard caught you on YouTube)
     if (a.leap && state !== 'drag') {
@@ -296,6 +295,15 @@ let keepGoing = false, // a hop in the middle of a goto: carry on afterwards
   napAfter = null, // seconds to sleep after walking to bed (zero for an idle nap)
   napUntil = 0; // a nap asked for on purpose lasts a while even if you're typing
 
+function walkTo(goal, face, secs, trip = null) {
+  gotoX = goal;
+  gotoFace = face;
+  gotoTrip = trip;
+  gotoUntil = performance.now() + secs * 1000;
+  if (state === 'fall' || state === 'land') keepGoing = true;
+  else setState('goto', secs);
+}
+
 // go to sleep, on a card if there is one
 function sleepFor(secs) {
   napAfter = null;
@@ -306,10 +314,9 @@ function nap(secs) {
   const beds = platforms.filter(local);
   const bed = !onPlatform() && beds.length ? pick(beds) : null;
   if (bed) {
-    gotoX = Math.max(area.x, Math.min(bed.x + bed.w / 2 - W / 2, area.x + area.width - W));
-    gotoFace = 0;
+    const goal = Math.max(area.x, Math.min(bed.x + bed.w / 2 - W / 2, area.x + area.width - W));
     napAfter = secs;
-    setState('goto', 12);
+    walkTo(goal, 0, Math.max(12, Math.ceil(Math.abs(goal - x) / 150) + 6));
   } else sleepFor(secs);
 }
 
@@ -370,12 +377,18 @@ function tick(dt) {
       // trot over a bit faster than a stroll; when there, tell main (it does the knocking)
       play('walk');
       const dx = gotoX - x;
+      if (timer <= 0 && Math.abs(dx) >= 2) {
+        gotoX = null;
+        if (napAfter !== null) sleepFor(napAfter);
+        else setState('idle', 1);
+        break;
+      }
       dir = dx < 0 ? -1 : 1;
       x += Math.sign(dx) * Math.min(Math.abs(dx), 150 * dt);
       clampX();
       if (hopUp() || y < floorY() - 3) break;
       y = floorY();
-      if (Math.abs(gotoX - x) < 2 || timer <= 0) {
+      if (Math.abs(gotoX - x) < 2) {
         gotoX = null;
         if (napAfter !== null) {
           sleepFor(napAfter);
@@ -385,7 +398,13 @@ function tick(dt) {
         play(pet.animations.swat ? 'swat' : 'play'); // pets drawn with a swat use it
         setState('react', 0.8);
         // the paw connects partway through the swing
-        setTimeout(() => api.arrived(), pet.animations.swat ? 250 : 0);
+        const trip = gotoTrip;
+        setTimeout(
+          () => {
+            if (state === 'react' && gotoTrip === trip) api.arrived(trip);
+          },
+          pet.animations.swat ? 250 : 0,
+        );
       }
       break;
     }
@@ -425,7 +444,7 @@ function tick(dt) {
       play('fall');
       fixedFrame = 1;
       if (timer <= 0) {
-        if (keepGoing && gotoX != null) setState('goto', 10);
+        if (keepGoing && gotoX != null) setState('goto', (gotoUntil - performance.now()) / 1000);
         else setState('idle', rand(1, 3));
         keepGoing = false;
       }

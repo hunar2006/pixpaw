@@ -22,7 +22,9 @@ let loop = null,
   seq = 0;
 
 // the screen a toy is over (its work area: the floor is the top of the taskbar)
-const areaOf = (t) => screen.getDisplayNearestPoint({ x: Math.round(t.x + t.w / 2), y: Math.round(t.y + t.h / 2) }).workArea;
+const displayOf = (t) => screen.getDisplayNearestPoint({ x: Math.round(t.x + t.w / 2), y: Math.round(t.y + t.h / 2) });
+const areaOf = (t) => displayOf(t).workArea;
+const settled = (t) => t && t.onFloor && !t.vx && !t.vy && !t.held && !t.knocked && !t.win.isDestroyed();
 const allBounds = () => {
   const ds = screen.getAllDisplays().map((d) => d.bounds);
   return {
@@ -168,9 +170,7 @@ let lastRaise = 0;
 // tell the pet where the cards are, so it can stand and nap on them (only when something changed)
 let lastPlatforms = '';
 function sendPlatforms() {
-  const list = [...toys.values()]
-    .filter((t) => !t.held && !t.knocked && !t.win.isDestroyed())
-    .map((t) => ({ x: Math.round(t.x + 2), y: Math.round(t.y + 2), w: t.w - 12 }));
+  const list = [...toys.values()].filter(settled).map((t) => ({ x: Math.round(t.x + 2), y: Math.round(t.y + 2), w: t.w - 12 }));
   const key = JSON.stringify(list);
   if (key !== lastPlatforms) {
     lastPlatforms = key;
@@ -197,25 +197,30 @@ function startLoop() {
 
 // every so often the cat picks a toy resting on the taskbar, walks up to it and bats it toward the nearest edge
 function maybeKnock() {
-  if (knock && Date.now() - knock.at > 15000) knock = null; // the cat got distracted on the way
+  if (knock && Date.now() > knock.until) knock = null;
   if (knock || Date.now() < nextKnock || hooks.panelOpen()) return;
-  const pb = hooks.petBounds();
-  const resting = [...toys.values()].filter((t) => t.onFloor && !t.held);
-  if (!pb || !resting.length) return;
-  nextKnock = Date.now() + 20000 + Math.random() * 20000;
-  knockToy(resting[Math.floor(Math.random() * resting.length)]);
+  if (knockToy(true)) nextKnock = Date.now() + 20000 + Math.random() * 20000;
 }
 
-function knockToy(t) {
+let tripSeq = 0;
+function knockToy(random = false) {
   const pb = hooks.petBounds();
-  if (!pb || !t) return false;
-  const wa = areaOf(t);
+  if (!pb) return false;
+  const display = screen.getDisplayMatching(pb);
+  const resting = [...toys.values()].filter((t) => settled(t) && displayOf(t).id === display.id);
+  const t = resting[random ? Math.floor(Math.random() * resting.length) : 0];
+  if (!t) return false;
+  const wa = display.workArea;
   const dir = t.x + t.w / 2 < wa.x + wa.width / 2 ? -1 : 1; // push toward the closer edge
   // stand just beside the toy, on the far side from that edge (the pet window is wider than the cat)
   const target = dir < 0 ? t.x + t.w - pb.width * 0.25 : t.x - pb.width * 0.75;
-  knock = { id: t.id, dir, at: Date.now() };
+  const goal = Math.round(Math.min(Math.max(target, wa.x), wa.x + wa.width - pb.width));
+  const walkSecs = Math.max(15, Math.ceil(Math.abs(goal - pb.x) / 150) + 8);
+  knock = { id: t.id, dir, goal, trip: ++tripSeq, until: Date.now() + walkSecs * 1000 + 500 };
   hooks.act({
-    goto: Math.round(Math.min(Math.max(target, wa.x), wa.x + wa.width - pb.width)),
+    goto: goal,
+    walkSecs,
+    trip: knock.trip,
     face: dir,
     say: dir < 0 ? '...' : 'hehe',
     secs: 2,
@@ -224,11 +229,21 @@ function knockToy(t) {
 }
 
 // the pet window says it got there
-function arrived() {
-  const t = knock && toys.get(knock.id);
-  const dir = knock?.dir;
+function arrived(trip) {
+  if (!knock || trip !== knock.trip) return;
+  const { id, dir, goal, until } = knock;
+  const t = toys.get(id),
+    pb = hooks.petBounds();
   knock = null;
-  if (!t || t.held) return;
+  // Pet movement IPC can trail its arrival by one frame (up to 7.5 DIP).
+  if (
+    !pb ||
+    !settled(t) ||
+    Date.now() > until ||
+    displayOf(t).id !== screen.getDisplayMatching(pb).id ||
+    Math.abs(pb.x - goal) > 16
+  )
+    return;
   t.knocked = true;
   t.vx = dir * (1300 + Math.random() * 400);
   t.vy = -700;
@@ -301,11 +316,11 @@ function init(h) {
   });
   ipcMain.on('toy-close', (e, id) => owned(e, id) && remove(id));
   ipcMain.on('toy-ask', (e, text) => fromToy(e) && typeof text === 'string' && hooks.ask(text.slice(0, 500)));
-  ipcMain.on('pet-arrived', (e) => fromWindow(e, petWindow()) && arrived());
+  ipcMain.on('pet-arrived', (e, trip) => fromWindow(e, petWindow()) && arrived(trip));
 }
 
 // a @PetDo("knock") button: knock one now
-const knockNow = () => knockToy([...toys.values()].find((t) => t.onFloor) || [...toys.values()][0]);
+const knockNow = () => knockToy();
 const count = () => toys.size;
 
 module.exports = { init, spawn, remove, knockNow, count, step, fromToy };
