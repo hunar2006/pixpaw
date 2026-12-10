@@ -60,7 +60,8 @@ function runEffects(v) {
     if (fx.kind === 'line') {
       if (!spoke) talk.pet({ kind: 'line', text: fx.text, mood: fx.mood });
       spoke = true;
-    } else if (fx.kind === 'sticky') setTimeout(() => talk.sticky(fx.text, fx.color), 1500);
+    } else if (fx.kind === 'wear') setTimeout(() => talk.pet({ kind: 'wear', item: fx.item }), 600);
+    else if (fx.kind === 'sticky') setTimeout(() => talk.sticky(fx.text, fx.color), 1500);
     else if (fx.kind === 'reminder') {
       const s = getState(fx.key, { id: null, cancelled: false });
       setTimeout(async () => {
@@ -177,6 +178,8 @@ function onEvent(ev) {
       talk.pet({ kind: 'move', move: 'wave' });
     }
     draw();
+  } else if (ev.kind === 'wear') {
+    talk.pet({ kind: 'wear', item: ev.item });
   } else if (ev.kind === 'cancel-reminder') {
     const s = states.get(ev.key);
     if (!s) return;

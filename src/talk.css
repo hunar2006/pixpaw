@@ -564,3 +564,34 @@ select {
     radial-gradient(ellipse 45% 55% at 50% 50%, var(--warn) 95%, transparent 100%);
   border-bottom: 3px solid var(--ink);
 }
+
+.wear {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 2px dashed var(--ink);
+  font-weight: 700;
+}
+.wear-text {
+  flex: 1;
+}
+.wear-icon {
+  width: 16px;
+  height: 14px;
+  background: var(--accent);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.hat-crown {
+  background: var(--warn);
+  clip-path: polygon(0 100%, 0 20%, 25% 60%, 50% 0, 75% 60%, 100% 20%, 100% 100%);
+}
+.hat-santa {
+  background: #e03131;
+}
+.hat-wizard {
+  background: var(--info);
+}
+.hat-none {
+  opacity: 0.3;
+}

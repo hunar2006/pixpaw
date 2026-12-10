@@ -1,6 +1,33 @@
 // Demo provider: canned OpenUI Lang answers (specific follow ups first, so they win over the broad ones) streamed a few characters at a time, so the panel works
 // (and can be filmed) with no API key and no network. Picked by keywords in the last user message.
+// whole days until the next Dec 25, for the holiday demo
+function daysToChristmas(now = new Date()) {
+  let xmas = new Date(now.getFullYear(), 11, 25);
+  if (now > xmas) xmas = new Date(now.getFullYear() + 1, 11, 25);
+  return Math.ceil((xmas - now) / 86400000);
+}
+
 const ANSWERS = [
+  {
+    match: /christmas|holiday|santa|december|winter/i,
+    text: `root = Stack([pet, hat, card, btns])
+pet = Pet("Ho ho ho!", "excited")
+hat = Wear("santa")
+card = Card([days, todo], "Holiday mode", "good")
+days = Stat("Days to Christmas", "${daysToChristmas()}")
+todo = Checklist(["Buy gifts", "Call family", "Finish finals first"], "Before the break")
+btns = Buttons([crown, off])
+crown = Button("Try the crown", @ToAssistant("I aced my exam, crown me"), "secondary")
+off = Button("Dance!", @PetDo("play"))`,
+  },
+  {
+    match: /crown|aced|birthday|won|party/i,
+    text: `root = Stack([pet, hat, card])
+pet = Pet("A champion appears!", "proud")
+hat = Wear("crown")
+card = Card([t], "Royal decree", "good")
+t = Text("You did great. Snack break is now mandatory.")`,
+  },
   {
     match: /1 min to stretch/i,
     text: `root = Stack([pet, rm])
@@ -81,7 +108,7 @@ const FALLBACK = `root = Stack([pet, card, pick])
 pet = Pet("Hi! Ask me stuff!", "curious")
 card = Card([t], "I answer with buttons, not walls of text")
 t = Text("Try planning your day, starting a focus timer, or telling me how you feel.", "small")
-pick = Choice("Try one", ["Plan my day", "Help me focus", "Remind me to drink water", "Tell me a joke"])`;
+pick = Choice("Try one", ["Plan my day", "Help me focus", "Remind me to drink water", "It's almost Christmas!"])`;
 
 const sleep = (ms, signal) =>
   new Promise((resolve, reject) => {

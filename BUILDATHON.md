@@ -18,6 +18,7 @@ Done, all on branch `burn-the-chat`:
 - `src/pet.js`: the pet sits still while the panel is open, says the answer's `Pet(...)` line in its bubble with a matching animation, cheers when a checklist is finished, dances and notifies when a timer ends. Double click the pet to open the panel.
 - Menu item "Ask me anything…", README section, `docs/talk.png`.
 - `src/talk/desk.js`: `Sticky(text, color)` makes the pet pin a real sticky note window on your desktop (draggable, x to remove, survives restarts). `Reminder(minutes, text)` makes the pet come back later with a bubble and a Windows notification, even with the panel closed, and also survives restarts. Both are tested end to end in Electron.
+- `Wear(item)`: the pet puts on a pixel hat (santa, crown, party, wizard, bow, flower). The hat finds the top of the head in every frame, so it bobs along with the walk and works on any AI pet. Demo: "it's almost Christmas!"
 - A running timer moves to a strip at the top of the panel when you ask something else. Timers keep exact time while the panel is hidden.
 - One automatic repair: if the model's OpenUI Lang has errors, the panel shows what parsed and asks the model once for a fixed version (tested against a fake OpenAI compatible server).
 - Tests: `test/talk.test.js` (12 tests: every demo answer parses with no errors, streaming every prefix, widgets, actions, URL safety, SSE parsing, fence cleanup). `npm test` passes 37 out of 37, and `npm run lint` is clean.

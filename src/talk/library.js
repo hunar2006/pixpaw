@@ -56,7 +56,14 @@ const Reminder = comp(
   'The pet comes back after this many minutes and says the text, even if the panel is closed. For "remind me" requests',
 );
 
-const leaf = [Text, List, Checklist, Stat, Progress, Table, Timer, Choice, Sticky, Reminder, Button, Buttons];
+const HATS = ['party', 'crown', 'santa', 'wizard', 'bow', 'flower', 'none'];
+const Wear = comp(
+  'Wear',
+  { item: z.enum(HATS) },
+  'The pet puts on a pixel hat (none takes it off). For celebrations, holidays, wins, or when asked',
+);
+
+const leaf = [Text, List, Checklist, Stat, Progress, Table, Timer, Choice, Sticky, Reminder, Wear, Button, Buttons];
 const Row = comp(
   'Row',
   { children: z.array(z.union([Stat.ref, Progress.ref, Text.ref, Button.ref])) },
@@ -111,6 +118,7 @@ function systemPrompt({ petName = 'Kitten', now = new Date() } = {}) {
       'The first child of root is always a Pet(...) in character: playful, warm, short.',
       'Keep every Text under 20 words. Use real content, never placeholders.',
       'When the user wants to focus, study or rest, include a Timer. When they list tasks, use a Checklist.',
+      'Celebrations, holidays and wins deserve a Wear hat (December: santa).',
       'When the user says "remind me", use a Reminder. When they want to jot something down or remember it, use a Sticky. Never use these unasked.',
       'End with Buttons that offer useful follow ups (ToAssistant) and sometimes a fun @PetDo move.',
     ],
@@ -118,4 +126,4 @@ function systemPrompt({ petName = 'Kitten', now = new Date() } = {}) {
   });
 }
 
-module.exports = { library, systemPrompt, MOODS, MOVES, EXAMPLE };
+module.exports = { library, systemPrompt, MOODS, MOVES, HATS, EXAMPLE };

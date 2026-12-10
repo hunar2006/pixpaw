@@ -188,3 +188,14 @@ rm = Reminder(20, "Drink water")`);
   st('rm').cancelled = true;
   assert.strictEqual(byClass(view(r.root, st), 'reminder-when')[0].text, 'cancelled');
 });
+
+test('Wear puts a hat on the pet once, and none takes it off', () => {
+  const r = parse('root = Stack([w, o])\nw = Wear("santa")\no = Wear("none")');
+  const v = view(r.root, stateStore());
+  assert.deepStrictEqual(
+    effects(v).map((e) => e.item),
+    ['santa', 'none'],
+  );
+  assert.deepStrictEqual(byClass(v, 'btn')[0].ev, { kind: 'wear', item: 'none' });
+  assert.strictEqual(byClass(v, 'wear-text')[1].text, 'hat off');
+});

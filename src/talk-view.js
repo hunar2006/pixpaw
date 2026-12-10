@@ -79,6 +79,20 @@
           },
         );
       }
+      case 'Wear': {
+        const item = str(p.item);
+        const off = item === 'none' || !item;
+        return h(
+          'div',
+          base('wear'),
+          [
+            t('span', `wear-icon hat-${off ? 'none' : item}`, ''),
+            t('span', 'wear-text', off ? 'hat off' : `wearing a ${item} hat`),
+            off ? null : t('button', 'btn secondary', 'take it off', { ev: { kind: 'wear', item: 'none' } }),
+          ],
+          { ...extra, fx: { kind: 'wear', item: off ? 'none' : item, done: !node.partial } },
+        );
+      }
       case 'Reminder': {
         const minutes = Math.min(1440, Math.max(0.1, Number(p.minutes) || 0));
         const s = state(key, { id: null, cancelled: false });

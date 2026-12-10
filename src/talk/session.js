@@ -3,7 +3,7 @@
 const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Notification } = require('electron');
 const path = require('path');
 const { createStreamingParser } = require('@openuidev/lang-core');
-const { library, systemPrompt } = require('./library');
+const { library, systemPrompt, HATS } = require('./library');
 const { PROVIDERS, cleanOpenUI, streamChat, repairNote } = require('./llm');
 const store = require('../settings');
 const { settings } = store;
@@ -259,6 +259,12 @@ function init() {
       act({ say: "time's up!", secs: 5, anim: 'play', sound: 'warn' });
       if (Notification.isSupported())
         new Notification({ title: petName(), body: `${a.label || 'Timer'} is done!`, silent: true }).show();
+    } else if (a.kind === 'wear' && HATS.includes(a.item)) {
+      act(
+        a.item === 'none'
+          ? { wear: 'none', say: 'hat off!', secs: 2 }
+          : { wear: a.item, anim: 'smile', say: 'how do I look?', secs: 3, sound: 'smile' },
+      );
     } else if (a.kind === 'checklist-done') act({ say: 'all done! yay!', secs: 4, anim: 'play', sound: 'smile' });
   });
 

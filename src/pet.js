@@ -36,6 +36,54 @@ let drag = null,
   zN = 0;
 let lastPos = '';
 let held = false; // the talk panel is open: stay put next to it
+let hat = null; // an accessory an answer put on the pet (Wear), drawn on top of its head
+
+// tiny pixel hats, one character per pixel; each gets a dark outline when drawn
+const HAT_COLORS = { W: '#ffffff', P: '#ff7eb6', Y: '#ffd23f', R: '#e03131', B: '#3b5bdb', L: '#74c0fc', G: '#40c057' };
+const HATS = {
+  party: ['...W...', '...P...', '..PYP..', '..PPP..', '.PYPYP.', '.PPPPP.', 'PYPYPYP'],
+  crown: ['Y...Y...Y', 'YY.YYY.YY', 'YYYYYYYYY', 'YRYYLYYRY', 'YYYYYYYYY'],
+  santa: ['.......WW', '......RWW', '.....RR..', '...RRRR..', '..RRRRRR.', '.RRRRRRRR', 'WWWWWWWWW', 'WWWWWWWWW'],
+  wizard: ['....B....', '...BB....', '...BBB...', '..BBYBB..', '..BBBBB..', '.BBBBYBB.', '.BBBBBBB.', 'LLLLLLLLL'],
+  bow: ['PP...PP', 'PPPRPPP', 'PPPRPPP', 'PP...PP'],
+  flower: ['.P.P.', 'PPYPP', '.PPP.', '..G..', '.GG..'],
+};
+
+function drawHat(cell) {
+  const grid = HATS[hat];
+  if (!grid) return;
+  // find the top of the head in this frame: the first opaque row with body below it and no gap (so a floating
+  // heart or sparkle above the head doesn't count), then center on the opaque pixels a few rows down
+  const img = ctx.getImageData(0, 0, cell, cell).data;
+  const rowHas = Array.from({ length: cell }, (_, y) => {
+    for (let x = 0; x < cell; x++) if (img[(y * cell + x) * 4 + 3] > 0) return true;
+    return false;
+  });
+  const run = Math.min(10, Math.floor(cell / 6));
+  let top = -1;
+  for (let y = 0; y + run < cell && top < 0; y++) if (rowHas.slice(y, y + run).every(Boolean)) top = y;
+  if (top < 0) return;
+  let sum = 0,
+    n = 0;
+  for (let y = top; y < Math.min(cell, top + 6); y++)
+    for (let x = 0; x < cell; x++)
+      if (img[(y * cell + x) * 4 + 3] > 0) {
+        sum += x;
+        n++;
+      }
+  const s = Math.max(1, Math.round(cell / 64));
+  const w = grid[0].length * s,
+    h = grid.length * s;
+  const x0 = Math.round(sum / n - w / 2) + (hat === 'bow' || hat === 'flower' ? 4 * s : 0);
+  const y0 = top - h + s * (hat === 'bow' || hat === 'flower' ? 3 : 1);
+  const each = (fn) => grid.forEach((row, gy) => [...row].forEach((ch, gx) => ch !== '.' && fn(x0 + gx * s, y0 + gy * s, ch)));
+  ctx.fillStyle = '#1e161e';
+  each((x, y) => ctx.fillRect(x - s, y - s, s * 3, s * 3)); // outline
+  each((x, y, ch) => {
+    ctx.fillStyle = HAT_COLORS[ch];
+    ctx.fillRect(x, y, s, s);
+  });
+}
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -76,6 +124,7 @@ async function start() {
       setState('react', Math.min(a.secs || 2.5, 6));
     }
     if (a.sound) sound(a.sound);
+    if ('wear' in a) hat = HATS[a.wear] ? a.wear : null;
   });
   api.on('work-area', (a) => {
     area = a;
@@ -267,6 +316,7 @@ function draw(dt) {
   }
   ctx.drawImage(sheet, f * cell, a.row * cell, cell, cell, 0, 0, cell, cell);
   ctx.restore();
+  if (hat) drawHat(cell);
 }
 
 function say(text, secs = 1.6) {
