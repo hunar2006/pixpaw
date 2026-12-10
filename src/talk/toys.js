@@ -32,6 +32,14 @@ const allBounds = () => {
   };
 };
 
+const overlapX = (t, o) => Math.min(t.x + t.w, o.x + o.w) - Math.max(t.x, o.x);
+function liftClear(t, inset) {
+  // Placement/drag can start inside a stack, bypassing the one-way landing test.
+  for (const o of [...toys.values()].sort((a, b) => b.y - a.y))
+    if (o !== t && !o.held && !o.knocked && overlapX(t, o) > 24 && t.y + t.h > o.y + 6 && t.y < o.y + o.h - 6)
+      t.y = o.y - t.h + inset;
+}
+
 function spawn({ root, states, rect }, wa) {
   if (toys.size >= MAX_TOYS) remove([...toys.keys()][0]);
   const id = `toy${++seq}`;
@@ -43,8 +51,7 @@ function spawn({ root, states, rect }, wa) {
     t.y = Math.max(wa.y, Math.min(t.y, wa.y + wa.height - h));
   }
   // start above any card it overlaps, so it lands on top of it instead of falling through
-  for (const o of toys.values())
-    if (Math.min(t.x + w, o.x + o.w) - Math.max(t.x, o.x) > 24 && t.y + h > o.y && t.y < o.y + o.h) t.y = o.y - h - 20;
+  liftClear(t, -20);
   t.win = new BrowserWindow({
     x: t.x,
     y: t.y,
@@ -98,7 +105,9 @@ function remove(id) {
 
 function step(dt) {
   const outer = allBounds();
-  for (const t of toys.values()) {
+  const order = [...toys.values()].sort((a, b) => b.y - a.y);
+  for (const t of order) t.startY = t.y;
+  for (const t of order) {
     if (t.held || t.win.isDestroyed()) continue;
     const wa = areaOf(t);
     const prevBottom = t.y + t.h;
@@ -106,13 +115,18 @@ function step(dt) {
     t.x += t.vx * dt;
     t.y += t.vy * dt;
     // the floor is the taskbar, or the top of a card it's falling onto (cards stack like blocks)
-    let floor = wa.y + wa.height - t.h;
+    let floor = wa.y + wa.height - t.h,
+      support = null;
     for (const o of toys.values()) {
       if (o === t || o.held || o.knocked) continue;
-      const overlap = Math.min(t.x + t.w, o.x + o.w) - Math.max(t.x, o.x);
-      if (overlap > 24 && prevBottom <= o.y + 6) floor = Math.min(floor, o.y - t.h + 6);
+      const top = o.y - t.h + 6;
+      if (overlapX(t, o) > 24 && (prevBottom <= o.startY + 6 || t.support === o) && top < floor) {
+        floor = top;
+        support = o;
+      }
     }
     t.onFloor = false;
+    t.support = null;
     if (t.y >= floor && !t.knocked) {
       t.y = floor;
       if (t.vy > 260)
@@ -120,6 +134,7 @@ function step(dt) {
       else {
         t.vy = 0;
         t.onFloor = true;
+        t.support = support;
         t.vx *= Math.pow(0.04, dt); // friction on the taskbar
         if (Math.abs(t.vx) < 4) t.vx = 0;
       }
@@ -241,7 +256,9 @@ function init(h) {
     const t = owned(e, id);
     if (!t || !Number.isFinite(w) || !Number.isFinite(h2)) return;
     t.w = Math.round(Math.min(420, Math.max(80, w)));
-    t.h = Math.round(Math.min(700, Math.max(40, h2)));
+    const height = Math.round(Math.min(700, Math.max(40, h2)));
+    if (!t.held) t.y += t.h - height; // a reflow must not push the bottom through its support
+    t.h = height;
     t.lastPos = null;
   });
   // picking a toy up and throwing it: velocity from the last few drag positions
@@ -249,7 +266,16 @@ function init(h) {
     const t = owned(e, id);
     if (!t || !coordinate(sx) || !coordinate(sy)) return;
     if (knock?.id === id) knock = null;
-    Object.assign(t, { held: true, knocked: false, vx: 0, vy: 0, grab: { dx: sx - t.x, dy: sy - t.y }, trail: [] });
+    Object.assign(t, {
+      held: true,
+      knocked: false,
+      onFloor: false,
+      support: null,
+      vx: 0,
+      vy: 0,
+      grab: { dx: sx - t.x, dy: sy - t.y },
+      trail: [],
+    });
   });
   ipcMain.on('toy-drag', (e, id, sx, sy) => {
     const t = owned(e, id);
@@ -271,6 +297,7 @@ function init(h) {
     t.vy = secs > 0.01 ? Math.max(-1800, Math.min(1800, (b.y - a.y) / secs)) : 0;
     // flung hard sideways: let it fly off the screen
     if (Math.abs(t.vx) > 1700) t.knocked = true;
+    else liftClear(t, 6);
   });
   ipcMain.on('toy-close', (e, id) => owned(e, id) && remove(id));
   ipcMain.on('toy-ask', (e, text) => fromToy(e) && typeof text === 'string' && hooks.ask(text.slice(0, 500)));
