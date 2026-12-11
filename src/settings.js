@@ -22,6 +22,8 @@ const DEFAULTS = {
   talkReminders: [], // { id, at, text }
   talkToys: [], // cards dropped on the desktop: { root, states, rect }
   talkPinned: [], // timers pinned at the top of the Talk panel: { label, endsAt, total }
+  talkGreet: true, // once a day: 'morning! plan the day?' and 'wind down with me?'
+  talkGreeted: {}, // slot -> the day it last said it
   welcomed: false, // the one time 'double click me!' hint was shown
 };
 

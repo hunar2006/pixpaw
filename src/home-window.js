@@ -77,6 +77,7 @@ function state() {
     size: settings.size,
     roam: settings.roam,
     sound: settings.sound,
+    greet: settings.talkGreet !== false,
     hidden: settings.hidden,
     aiBackend: settings.aiBackend,
     talkProvider: settings.talkProvider,
@@ -159,6 +160,9 @@ function init(a) {
       case 'roam':
       case 'sound':
         update({ [what]: !!arg });
+        break;
+      case 'greet':
+        update({ talkGreet: !!arg });
         break;
       case 'aiBackend':
         if (['cloudflare', 'local'].includes(arg)) update({ aiBackend: arg });

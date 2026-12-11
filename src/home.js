@@ -53,6 +53,7 @@ function drawState(s) {
   for (const b of $('ai-backend').children) b.classList.toggle('on', b.dataset.v === s.aiBackend);
   $('roam').checked = s.roam;
   $('sound').checked = s.sound;
+  $('greet').checked = s.greet;
   $('login').checked = s.login;
   $('login-row').hidden = s.platform === 'linux';
   $('login-label').textContent = s.platform === 'darwin' ? 'Open at login' : 'Start with Windows';
@@ -62,7 +63,7 @@ function drawState(s) {
 
 for (const b of $('size').children) b.onclick = () => home.do('size', Number(b.dataset.v));
 for (const b of $('ai-backend').children) b.onclick = () => home.do('aiBackend', b.dataset.v);
-for (const id of ['roam', 'sound', 'login']) $(id).onchange = (e) => home.do(id, e.target.checked);
+for (const id of ['roam', 'sound', 'login', 'greet']) $(id).onchange = (e) => home.do(id, e.target.checked);
 for (const b of document.querySelectorAll('[data-do]')) b.onclick = () => home.do(b.dataset.do);
 $('close-btn').onclick = () => home.close();
 addEventListener('keydown', (e) => e.key === 'Escape' && home.close());

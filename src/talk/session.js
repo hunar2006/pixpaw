@@ -1,6 +1,6 @@
 // Pixpaw Talk: ask the pet something and it answers with a little interface instead of text.
 // Main process side: the panel window, the model stream, the streaming OpenUI parser, and the pet's reactions.
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Notification, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Notification, clipboard, powerMonitor } = require('electron');
 const path = require('path');
 const { createStreamingParser, createParser } = require('@openuidev/lang-core');
 const { library, systemPrompt, HATS } = require('./library');
@@ -230,7 +230,44 @@ function petMoved() {
   }, 16);
 }
 
-const togglePanel = () => (panel && !panel.isDestroyed() && panel.isVisible() ? closePanel() : openPanel());
+const togglePanel = () => {
+  if (panel && !panel.isDestroyed() && panel.isVisible()) return closePanel();
+  // the pet just offered something ("plan the day?"): opening it now says yes
+  const yes = offer && Date.now() < offer.until ? offer.text : null;
+  offer = null;
+  if (yes) askInPanel(yes);
+  else openPanel();
+};
+
+// open the panel and ask, once its page can hear us
+function askInPanel(text) {
+  openPanel();
+  const go = () => toPanel('talk-asked', text);
+  if (panel.webContents.isLoading()) panel.webContents.once('did-finish-load', go);
+  else go();
+}
+
+// once a day the pet offers a starter: plan the morning, wind down at night. Only while you're at the computer,
+// never over the open panel, and opening the panel in the next 25 seconds says yes.
+let offer = null;
+const GREETINGS = [
+  { slot: 'morning', from: 6, to: 11, say: 'morning! plan the day?', text: 'plan my day' },
+  { slot: 'evening', from: 21, to: 24, say: 'wind down with me?', text: 'help me wind down' },
+];
+function greet() {
+  if (settings.talkGreet === false || settings.hidden || !alive(petWindow())) return;
+  if (alive(panel) && panel.isVisible()) return;
+  if (powerMonitor.getSystemIdleTime() > 20) return;
+  const now = new Date(),
+    day = now.toDateString();
+  const g = GREETINGS.find((x) => now.getHours() >= x.from && now.getHours() < x.to);
+  const done = settings.talkGreeted || {};
+  if (!g || done[g.slot] === day) return;
+  settings.talkGreeted = { ...done, [g.slot]: day };
+  store.save();
+  offer = { text: g.text, until: Date.now() + 25000 };
+  act({ say: g.say, secs: 8, anim: 'wave', sound: 'wave' });
+}
 const toPanel = (channel, v) => panel && !panel.isDestroyed() && panel.webContents.send(channel, v);
 
 // ---------- asking ----------
@@ -466,13 +503,7 @@ function init() {
     },
     petBounds: () => (alive(petWindow()) && petWindow().isVisible() ? petWindow().getBounds() : null),
     panelOpen: () => !!(panel && !panel.isDestroyed() && panel.isVisible()),
-    ask: (text) => {
-      openPanel();
-      // the panel page may still be loading; ask once it can hear us
-      const go = () => toPanel('talk-asked', text);
-      if (panel.webContents.isLoading()) panel.webContents.once('did-finish-load', go);
-      else go();
-    },
+    ask: askInPanel,
   });
   ipcMain.on('talk-drop', (e, items) => {
     if (!fromWindow(e, panel) || !panel.isVisible() || !Array.isArray(items)) return;
@@ -512,6 +543,8 @@ function init() {
 
   setTimeout(buildPanel, 1500);
   setTimeout(() => toys.restore(), 2000);
+  setTimeout(greet, 15000);
+  setInterval(greet, 60000);
   // another app may own the hotkey; fall back to Ctrl+Alt+Space and tell the panel which one works
   hotkey = [HOTKEY, 'CommandOrControl+Alt+Space'].find((k) => globalShortcut.register(k, togglePanel)) || null;
   if (!hotkey) console.warn('Pixpaw Talk: no hotkey free; double click the pet instead');
