@@ -239,7 +239,7 @@ async function ask(text) {
   current = controller;
   const cfg = config();
   const messages = [
-    { role: 'system', content: systemPrompt({ petName: petName() }) },
+    { role: 'system', content: systemPrompt({ petName: petName(), cloud: !!PROVIDERS[cfg.provider]?.cloud }) },
     ...history.slice(-8),
     { role: 'user', content: text },
   ];

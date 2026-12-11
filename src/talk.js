@@ -493,12 +493,23 @@ window.addEventListener('focus', () => {
 });
 
 const HINTS = {
+  openui: "OpenUI's own gateway: it checks every answer against Pixpaw's components as it streams. The Gemini model is free.",
+  gemini: 'Free with a Google account, no card. Create a key in Google AI Studio.',
   nebius: 'Burn the Chat makers get $50 of free credits. Create a key at tokenfactory.nebius.com.',
   openai: 'Create a key at platform.openai.com.',
   openrouter: 'Create a key at openrouter.ai. Many models, some free.',
   ollama: 'Runs on your own computer, offline. Install Ollama, then run: ollama pull qwen2.5:7b',
   custom: 'Any server with an OpenAI compatible /chat/completions endpoint.',
   demo: 'Canned answers so you can try it out. No key and no network.',
+};
+
+const KEY_URLS = {
+  openui: 'https://console.thesys.dev/keys',
+  gemini: 'https://aistudio.google.com/apikey',
+  nebius: 'https://tokenfactory.nebius.com',
+  openai: 'https://platform.openai.com/api-keys',
+  openrouter: 'https://openrouter.ai/keys',
+  ollama: 'https://ollama.com/download',
 };
 
 function fillSettings() {
@@ -512,6 +523,14 @@ function fillSettings() {
   $('url-row').hidden = $('model-row').hidden = p === 'demo';
   $('key-row').hidden = d.noKey;
   $('hint').textContent = HINTS[p] || '';
+  if (KEY_URLS[p]) {
+    const a = document.createElement('button');
+    a.type = 'button';
+    a.className = 'linkish';
+    a.textContent = p === 'ollama' ? 'get Ollama ↗' : 'get a key ↗';
+    a.onclick = () => talk.openUrl(KEY_URLS[p]);
+    $('hint').append(' ', a);
+  }
   $('settings-status').textContent = '';
 }
 

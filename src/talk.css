@@ -682,3 +682,13 @@ select {
   background: var(--ink);
   border: 2px solid var(--paper2);
 }
+.linkish {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}

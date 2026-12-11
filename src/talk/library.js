@@ -2,7 +2,7 @@
 // signatures; lang-core parses it as it streams and talk-view.js draws each component in pixel art.
 // Required props come first everywhere, so a model that drops an optional one can't shift the rest.
 const { z } = require('zod');
-const { defineComponent, defineAction, createLibrary, action } = require('@openuidev/lang-core');
+const { defineComponent, defineAction, createLibrary, action, generateSystemPrompt } = require('@openuidev/lang-core');
 
 const comp = (name, props, description) => defineComponent({ name, props: z.object(props), description, component: null });
 
@@ -134,8 +134,20 @@ btns = Buttons([more, cheer])
 more = Button("Make it shorter", @ToAssistant("Make the plan shorter"), "secondary")
 cheer = Button("Hype me up", @PetDo("play"))`;
 
-function systemPrompt({ petName = 'Kitten', now = new Date() } = {}) {
-  return library.prompt({
+// cloud: OpenUI Cloud assembles the prompt itself from our library and these options (its config block)
+function systemPrompt({ petName = 'Kitten', now = new Date(), cloud = false } = {}) {
+  const options = promptOptions(petName, now);
+  if (cloud)
+    return generateSystemPrompt({
+      cloud: true,
+      library: { ...library.toSpec(), schema: library.toJSONSchema() },
+      promptOptions: options,
+    });
+  return library.prompt(options);
+}
+
+function promptOptions(petName, now) {
+  return {
     preamble: [
       `You are ${petName}, a tiny pixel art pet who lives on the user's desktop, just above the taskbar.`,
       'When the user asks you something you never answer with paragraphs. You answer with a small interface, written in openui-lang, that shows up in a panel next to you.',
@@ -155,7 +167,7 @@ function systemPrompt({ petName = 'Kitten', now = new Date() } = {}) {
       'End with Buttons that offer useful follow ups (ToAssistant) and sometimes a fun @PetDo move.',
     ],
     examples: [EXAMPLE],
-  });
+  };
 }
 
 module.exports = { library, systemPrompt, MOODS, MOVES, HATS, EXAMPLE };

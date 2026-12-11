@@ -1,8 +1,22 @@
-// Streaming chat completions from any OpenAI compatible endpoint (Nebius Token Factory, OpenAI,
-// OpenRouter, a local Ollama), plus a demo provider that needs no key.
+// Streaming chat completions from any OpenAI compatible endpoint (OpenUI Cloud, Gemini, Nebius Token
+// Factory, OpenAI, OpenRouter, a local Ollama), plus a demo provider that needs no key.
 const { demoAnswer } = require('./demo');
 
 const PROVIDERS = {
+  // OpenUI's own gateway: it reads our component library from the config block and checks the
+  // streamed OpenUI Lang against it. Free Gemini model; key from the OpenUI dashboard.
+  openui: {
+    label: 'OpenUI Cloud (free Gemini)',
+    baseUrl: 'https://api.thesys.dev/v1',
+    model: 'google/gemini-3.5-flash-free',
+    cloud: true,
+  },
+  // Google's free tier: a key from aistudio.google.com, no card
+  gemini: {
+    label: 'Gemini (free key)',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    model: 'gemini-3.5-flash',
+  },
   // GLM 5.3 Flash: cheap and fast; it can reason, so thinking is turned off for a quick, clean stream
   nebius: {
     label: 'Nebius Token Factory',
