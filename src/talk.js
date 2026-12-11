@@ -317,13 +317,16 @@ function onEvent(ev) {
     if (ev.op === 'reset') {
       Object.assign(s, { left: s.total, running: false });
       pauseGuards();
+      talk.pet({ kind: 'clock', key: ev.key, endsAt: null });
     } else if (s.running) {
       Object.assign(s, { left: (s.endsAt - Date.now()) / 1000, running: false });
       pauseGuards();
+      talk.pet({ kind: 'clock', key: ev.key, endsAt: null });
     } else {
       if (s.left <= 0) s.left = s.total;
       Object.assign(s, { running: true, endsAt: Date.now() + s.left * 1000 });
       talk.pet({ kind: 'move', move: 'wave' });
+      talk.pet({ kind: 'clock', key: ev.key, endsAt: s.endsAt, label: s.label });
       for (const g of guards) startGuard(g);
     }
     draw();

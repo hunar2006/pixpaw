@@ -198,6 +198,7 @@ async function start() {
       }
       return;
     }
+    if ('countdown' in a) setClock(a.countdown);
     if (['drag', 'fall', 'land'].includes(state)) return;
     if (a.say) say(a.say, a.secs || 3);
     else if ('say' in a) bubbleT = 0.001; // empty say: clear the bubble
@@ -221,6 +222,28 @@ async function start() {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
+}
+
+// the time left on the soonest running timer, shown by the pet's feet (main sends null when none)
+let clockEnds = 0,
+  clockIv = null;
+function setClock(c) {
+  const el = document.getElementById('clock');
+  clearInterval(clockIv);
+  clockEnds = c && Number.isFinite(c.endsAt) ? c.endsAt : 0;
+  el.hidden = !clockEnds;
+  if (!clockEnds) return;
+  el.title = c.label ? `${c.label}: time left` : 'time left';
+  const draw = () => {
+    const left = Math.max(0, Math.ceil((clockEnds - Date.now()) / 1000));
+    el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    if (!left) {
+      clearInterval(clockIv);
+      el.hidden = true;
+    }
+  };
+  draw();
+  clockIv = setInterval(draw, 1000);
 }
 
 function setPet(p) {

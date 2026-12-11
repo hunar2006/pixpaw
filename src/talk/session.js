@@ -418,6 +418,11 @@ function init() {
           .replace(/[^WKROYGLBPN.]/g, '.'),
       );
       act({ wearGrid: rows, ...(a.done ? { anim: 'smile', say: 'how do I look?', secs: 3, sound: 'smile' } : {}) });
+    } else if (a.kind === 'clock' && typeof a.key === 'string') {
+      if (Number.isFinite(a.endsAt) && a.endsAt > Date.now())
+        clocks.set(a.key, { endsAt: a.endsAt, label: String(a.label || '').slice(0, 30) });
+      else clocks.delete(a.key);
+      showClock();
     } else if (a.kind === 'checklist-done') act({ say: 'all done! yay!', secs: 4, anim: 'play', sound: 'yay' });
   });
 
@@ -481,6 +486,17 @@ function init() {
   hotkey = [HOTKEY, 'CommandOrControl+Alt+Space'].find((k) => globalShortcut.register(k, togglePanel)) || null;
   if (!hotkey) console.warn('Pixpaw Talk: no hotkey free; double click the pet instead');
   app.on('will-quit', () => globalShortcut.unregisterAll());
+}
+
+// running timers, so the pet can show the time left with the panel closed: key -> { endsAt, label }
+const clocks = new Map();
+let clockTimer = null;
+function showClock() {
+  for (const [k, c] of clocks) if (c.endsAt <= Date.now()) clocks.delete(k);
+  const next = [...clocks.values()].sort((a, b) => a.endsAt - b.endsAt)[0] || null;
+  act({ countdown: next });
+  clearTimeout(clockTimer);
+  if (next) clockTimer = setTimeout(showClock, next.endsAt - Date.now() + 50);
 }
 
 // a different pet was picked: the panel's title and placeholder follow

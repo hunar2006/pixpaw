@@ -36,6 +36,25 @@
         max-width: calc(100vw - 12px); /* wraps to a second line instead of being cut off at size S */
         display: none;
       }
+      /* a running timer's time left, tucked by the pet's feet */
+      #clock {
+        position: absolute;
+        right: 2px;
+        bottom: 2px;
+        padding: 0 4px;
+        background: #fbf7ee;
+        color: #1e161e;
+        border: 2px solid #1e161e;
+        box-shadow: 2px 2px 0 #1e161e;
+        font:
+          bold 11px ui-monospace,
+          Consolas,
+          monospace;
+        line-height: 15px;
+      }
+      #clock[hidden] {
+        display: none;
+      }
       #bubble::after {
         /* a two step pixel tail */
         content: '';
@@ -58,6 +77,7 @@
   </head>
   <body>
     <div id="bubble"></div>
+    <div id="clock" hidden></div>
     <canvas id="c"></canvas>
     <script src="pet.js"></script>
   </body>
