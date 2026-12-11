@@ -80,3 +80,36 @@ test('demo starter and follow ups are lowercase and do not add surprise notes', 
   assert.ok(!ask('remind me to drink water').components.includes('Sticky'));
   assert.match(ask('note: bring the blue book').source, /bring the blue book/);
 });
+
+test('demo reminders use the requested task and time, and never act on a passing mention', () => {
+  const ask = (content) => checkAnswer(pickAnswer([{ role: 'user', content }]));
+  for (const text of ['drink water', 'do not remind me to exercise', 'remind me in 0 minutes to go', '1 min to stretch'])
+    assert.ok(!ask(text).components.includes('Reminder'));
+  const choice = ask('remind me to drink water');
+  assert.equal(choice.note, null);
+  assert.ok(!choice.components.includes('Reminder'));
+  assert.match(choice.source, /remind me in 10 min to drink water/);
+  const tracked = ask("i've had 3 of my 8 glasses of water today");
+  assert.equal(tracked.note, null);
+  assert.match(tracked.source, /Progress\("3 of 8", 38\)/);
+  assert.ok(!tracked.components.includes('Reminder'));
+  for (const [text, minutes, label] of [
+    ['remind me to call mom in an hour', 60, 'call mom'],
+    ['remind me in 1 min to stretch', 1, 'stretch'],
+    ['remind me to drink water in 30 minutes', 30, 'drink water'],
+    ['remind me to read "the cat" in 2 hours', 120, 'read "the cat"'],
+  ]) {
+    const answer = ask(text);
+    assert.equal(answer.note, null);
+    assert.deepEqual(answer.root.props.children[1].props, { minutes, text: label });
+  }
+});
+
+test('a plain timer in demo mode respects the minutes without adding a guard', () => {
+  for (const prompt of ['start a 5 minute timer', 'set a timer for 5 minutes', '5 min timer']) {
+    const answer = checkAnswer(pickAnswer([{ role: 'user', content: prompt }]));
+    assert.equal(answer.note, null);
+    assert.match(answer.source, /Timer\(5,/);
+    assert.ok(!answer.components.includes('Guard'));
+  }
+});

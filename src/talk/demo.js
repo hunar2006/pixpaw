@@ -88,20 +88,6 @@ card = Card([t], "Royal decree", "good")
 t = Text("You did great. Snack break is now mandatory.")`,
   },
   {
-    match: /1 min to stretch/i,
-    text: `root = Stack([pet, rm])
-pet = Pet("stretch time soon!", "playful")
-rm = Reminder(1, "Stand up and stretch!")`,
-  },
-  {
-    match: /remind|water/i,
-    text: `root = Stack([pet, rm, btns])
-pet = Pet("i won't forget!", "proud")
-rm = Reminder(20, "Drink some water!")
-btns = Buttons([sooner])
-sooner = Button("Remind me in 1 min", @ToAssistant("remind me in 1 min to stretch"), "secondary")`,
-  },
-  {
     match: /50 min/i,
     text: `root = Stack([pet, card])
 pet = Pet("big brain mode!", "excited")
@@ -287,6 +273,33 @@ todo = Checklist([${items.map(quote).join(', ')}], "Step by step")
 stats = Row([Stat("Words", "${words}"), Stat("Steps", "${items.length}"), Stat("Read time", "${Math.max(1, Math.round(words / 230))} min")])`;
 }
 
+// Only schedule a desktop notification for a direct request with a clear time.
+// Keep the reminder text quoted so a copied phrase cannot add more components.
+function demoReminder(request) {
+  const when = request.match(/\bin (an?|\d{1,4})\s*(hours?|hrs?|h|minutes?|mins?|m)\b/i);
+  if (!when) {
+    const task = request.match(/^to (.+)$/i)?.[1];
+    if (!task) return null;
+    const ask = (mins) => JSON.stringify(`remind me in ${mins} min to ${task.slice(0, 48)}`);
+    return `root = Stack([pet, card])
+pet = Pet("when should i nudge?", "curious")
+card = Card([label, choices], "Reminder", "info")
+label = Text(${quote(task)})
+choices = Buttons([soon, later])
+soon = Button("In 10 min", @ToAssistant(${ask(10)}))
+later = Button("In 20 min", @ToAssistant(${ask(20)}), "secondary")`;
+  }
+  const task = request
+    .replace(when[0], '')
+    .trim()
+    .replace(/^to\s+/i, '');
+  const minutes = (/^a/i.test(when[1]) ? 1 : Number(when[1])) * (/^h/i.test(when[2]) ? 60 : 1);
+  if (!task || minutes < 1 || minutes > 1440) return null;
+  return `root = Stack([pet, rm])
+pet = Pet("i won't forget!", "proud")
+rm = Reminder(${minutes}, ${quote(task)})`;
+}
+
 function pickAnswer(messages) {
   const last = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
   const clip = last.match(/^Turn this text I copied[^\n]*\n\n([\s\S]+)/);
@@ -295,6 +308,22 @@ function pickAnswer(messages) {
     /^(?:jot (?:this )?down|(?:make |pin )?(?:a )?(?:sticky )?note(?: that)?|remember(?: that)?)[: ,]+(.+)/i,
   );
   if (note) return 'root = Stack([pet, n])\npet = Pet("stuck it up!", "proud")\nn = Sticky(' + quote(note[1]) + ', "blue")';
+  const reminder = last.trim().match(/^(?:please |can you )?remind me (.+)$/i);
+  if (reminder) return demoReminder(reminder[1]) || FALLBACK;
+  const timer = last
+    .trim()
+    .match(/^(?:(?:start|set|make) )?(?:a )?(?:timer (?:for )?)?(\d{1,3})\s*min(?:ute)?s?(?: timer)?[.!?]?$/i);
+  if (timer && /\btimer\b/i.test(last) && Number(timer[1]) > 0 && Number(timer[1]) <= 180)
+    return `root = Stack([pet, card])
+pet = Pet("ready when you are", "happy")
+card = Card([t], "Timer", "info")
+t = Timer(${Number(timer[1])}, "Countdown")`;
+  const water = last.match(/\b(\d{1,2}) (?:of|out of) (?:my )?([1-9]\d?) (?:glasses|cups) of water\b/i);
+  if (water)
+    return `root = Stack([pet, card])
+pet = Pet("sip sip hooray!", "happy")
+card = Card([p], "Water today", "info")
+p = Progress("${water[1]} of ${water[2]}", ${Math.min(100, Math.round((100 * water[1]) / water[2]))})`;
   return (ANSWERS.find((a) => a.match.test(last)) || { text: FALLBACK }).text;
 }
 
