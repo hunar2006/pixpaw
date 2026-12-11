@@ -1,17 +1,20 @@
 // Pixpaw home panel: pick a pet, change how it behaves, reach the AI settings.
 const $ = (id) => document.getElementById(id);
 const TALK_NAMES = {
-  demo: 'demo answers',
+  demo: 'demo answers (no model yet)',
   nebius: 'Nebius',
   openai: 'OpenAI',
   openrouter: 'OpenRouter',
-  ollama: 'Ollama',
-  custom: 'custom',
+  ollama: 'Ollama on this computer',
+  custom: 'your own endpoint',
 };
 const TILE = 56;
 let st = {};
 
 function drawPets(pets) {
+  // one tile height for all, feet on the same line, without the empty rows above the tallest ears
+  const air = Math.min(...pets.map((p) => p.top / p.cell));
+  const tileH = Math.round(TILE * (1 - air)) + 2;
   $('pets').replaceChildren(
     ...pets.map((p) => {
       const b = document.createElement('button');
@@ -24,7 +27,8 @@ function drawPets(pets) {
       const k = TILE / p.cell;
       s.style.backgroundImage = `url("${p.sheet}")`;
       s.style.backgroundSize = `${p.cols * TILE}px auto`;
-      s.style.backgroundPosition = `0 ${-p.row * p.cell * k}px`;
+      s.style.height = `${tileH}px`;
+      s.style.backgroundPosition = `0 ${-(p.row * p.cell * k) - (TILE - tileH)}px`;
       s.style.setProperty('--frames', p.frames);
       s.style.setProperty('--end', `${-p.frames * TILE}px`);
       s.style.setProperty('--dur', `${p.frames / 4}s`);

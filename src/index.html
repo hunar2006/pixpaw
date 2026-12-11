@@ -20,17 +20,34 @@
         top: 4px;
         left: 50%;
         transform: translateX(-50%);
-        background: #fff;
+        /* same pixel look as the Talk panel: paper, square ink border, hard shadow */
+        background: #fbf7ee;
         color: #1e161e;
         border: 2px solid #1e161e;
-        border-radius: 8px;
-        padding: 2px 8px;
+        box-shadow: 2px 2px 0 #1e161e;
+        padding: 2px 7px;
         font:
-          bold 12px 'Segoe UI',
+          bold 11px 'Segoe UI',
           system-ui,
           sans-serif;
-        white-space: nowrap;
+        line-height: 1.25;
+        text-align: center;
+        width: max-content;
+        max-width: calc(100vw - 12px); /* wraps to a second line instead of being cut off at size S */
         display: none;
+      }
+      #bubble::after {
+        /* a two step pixel tail */
+        content: '';
+        position: absolute;
+        left: 50%;
+        bottom: -6px;
+        width: 6px;
+        height: 4px;
+        margin-left: -3px;
+        background: #1e161e;
+        box-shadow: 2px 2px 0 -0px #1e161e;
+        clip-path: polygon(0 0, 100% 0, 66% 100%, 33% 100%);
       }
       canvas {
         position: absolute;

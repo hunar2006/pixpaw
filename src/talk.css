@@ -358,7 +358,7 @@ select {
 }
 .timer-time {
   font:
-    bold 34px ui-monospace,
+    bold 28px ui-monospace,
     Consolas,
     monospace;
   text-align: center;
@@ -660,4 +660,25 @@ select {
 
 #clip-btn {
   padding: 4px 8px;
+}
+
+/* header buttons that only make sense with an answer on screen */
+.icon[hidden] {
+  display: none;
+}
+.icon.demo {
+  background: var(--warn);
+}
+
+/* pixel scrollbars instead of the grey default */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--paper2);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ink);
+  border: 2px solid var(--paper2);
 }

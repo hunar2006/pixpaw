@@ -17,6 +17,8 @@ const clean = (s, n) => String(s || '').slice(0, n);
 
 // ---------- sticky notes ----------
 
+let saveSoon = null;
+
 function openNote(n) {
   // a note saved on a monitor that's gone comes back on the nearest one
   const wa = screen.getDisplayNearestPoint({ x: n.x, y: n.y }).workArea;
@@ -46,7 +48,8 @@ function openNote(n) {
     const [x, y] = win.getPosition();
     const saved = settings.talkStickies.find((s) => s.id === n.id);
     if (saved) Object.assign(saved, { x, y });
-    store.save();
+    clearTimeout(saveSoon);
+    saveSoon = setTimeout(() => store.save(), 500); // not on every move: antivirus can hold the file on Windows
   });
   win.on('closed', () => notes.delete(n.id));
   win.once('ready-to-show', () => {

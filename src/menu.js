@@ -13,9 +13,10 @@ function init(a) {
 
 // kept short on purpose: everything else lives in the home panel (home-window.js)
 function menuTemplate() {
-  const { talk, openHome, setHidden } = actions;
+  const { talk, openHome, setHidden, hotkey } = actions;
+  const key = hotkey(); // the shortcut that actually registered, if any
   return [
-    { label: 'Ask me anything…', accelerator: 'CommandOrControl+Shift+Space', registerAccelerator: false, click: talk },
+    { label: 'Ask me anything…', ...(key ? { accelerator: key, registerAccelerator: false } : {}), click: talk },
     { label: 'Pets and settings…', click: openHome },
     { type: 'separator' },
     { label: settings.hidden ? 'Show pet' : 'Hide pet', click: () => setHidden(!settings.hidden) },
@@ -41,7 +42,11 @@ function refreshTray() {
   if (!tray) {
     tray = new Tray(trayIcon());
     tray.setToolTip('Pixpaw');
-    tray.on('click', () => actions.setHidden(!settings.hidden));
+    // left click: talk to the pet (bring it back first if it was hidden)
+    tray.on('click', () => {
+      if (settings.hidden) actions.setHidden(false);
+      actions.talk();
+    });
   } else tray.setImage(trayIcon());
   tray.setContextMenu(Menu.buildFromTemplate(menuTemplate()));
 }

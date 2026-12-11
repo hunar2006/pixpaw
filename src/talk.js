@@ -33,6 +33,11 @@ talk.on('talk-shown', (opts) => {
   if (!lastRoot && !askedEl.textContent) starters();
 });
 talk.on('talk-asked', (text) => ask(text)); // a button on a dropped card asked something
+function setPetName(name) {
+  $('title').textContent = `Ask ${name}`;
+  q.placeholder = `ask ${name.toLowerCase()} anything...`;
+}
+talk.on('talk-pet-name', setPetName);
 
 // ---------- drawing ----------
 
@@ -62,7 +67,9 @@ function draw() {
   const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 30;
   const v = TalkView.view(lastRoot, getState);
   answerEl.replaceChildren(...(v ? [build(v)] : []));
-  if (atBottom) scroller.scrollTop = scroller.scrollHeight;
+  updateHead();
+  // follow the answer as it streams, but never scroll the pet's line off the top
+  if (atBottom) scroller.scrollTop = Math.min(scroller.scrollHeight, answerEl.offsetTop - scroller.offsetTop - 4);
   runEffects(v);
 }
 
@@ -72,9 +79,49 @@ function draw() {
 let spoke = false,
   final = false,
   effectTimers = [];
+// run an effect a moment after the answer lands; leaving the answer early (drop, new chat) runs it right away
+function later(ms, fn) {
+  const e = { fn };
+  e.t = setTimeout(() => {
+    effectTimers = effectTimers.filter((x) => x !== e);
+    fn();
+  }, ms);
+  effectTimers.push(e);
+}
 function clearPendingEffects() {
-  for (const t of effectTimers) clearTimeout(t);
+  const pending = effectTimers;
   effectTimers = [];
+  for (const e of pending) {
+    clearTimeout(e.t);
+    e.fn();
+  }
+}
+
+// focus guards of the answer on screen: { fx, s }
+let guards = [];
+async function startGuard(g) {
+  const { fx, s } = g;
+  if (s.stopped || s.id || s.starting) return;
+  s.starting = true;
+  const id = await talk.guard(fx.apps, fx.minutes, fx.warning);
+  s.starting = false;
+  if (!id) {
+    s.stopped = true; // no way to watch windows on this system
+  } else if (s.stopped) talk.stopGuard(id);
+  else {
+    s.id = id;
+    s.waiting = false;
+  }
+  draw();
+}
+// the timer paused, reset or finished: the guard rests until it starts again
+function pauseGuards() {
+  for (const { s } of guards)
+    if (s.id) {
+      talk.stopGuard(s.id);
+      s.id = null;
+      if (!s.stopped) s.waiting = true;
+    }
 }
 function runEffects(v) {
   let notes = 0,
@@ -98,31 +145,25 @@ function runEffects(v) {
     }
     if (!final) continue;
     announced.add(fx.key);
-    if (fx.kind === 'wear') effectTimers.push(setTimeout(() => talk.pet({ kind: 'wear', item: fx.item }), 600));
-    else if (fx.kind === 'sticky' && ++notes <= 2) effectTimers.push(setTimeout(() => talk.sticky(fx.text, fx.color), 1500));
+    if (fx.kind === 'wear') later(600, () => talk.pet({ kind: 'wear', item: fx.item }));
+    else if (fx.kind === 'sticky' && ++notes <= 2) later(1500, () => talk.sticky(fx.text, fx.color));
     else if (fx.kind === 'guard') {
       const s = getState(fx.key, { id: null, stopped: false });
-      effectTimers.push(
-        setTimeout(async () => {
-          if (s.stopped) return;
-          const id = await talk.guard(fx.apps, fx.minutes, fx.warning);
-          if (!id) {
-            s.stopped = true; // no way to watch windows on this system
-            draw();
-          } else if (s.stopped) talk.stopGuard(id);
-          else s.id = id;
-        }, 1500),
-      );
+      const g = { fx, s };
+      guards.push(g);
+      // with a timer in the same answer, the guard starts and stops with it (alt tab to put on music first)
+      if ([...states.values()].some((x) => x && 'total' in x)) {
+        s.waiting = true;
+        draw();
+      } else later(1500, () => startGuard(g));
     } else if (fx.kind === 'reminder' && ++reminders <= 2) {
       const s = getState(fx.key, { id: null, cancelled: false });
-      effectTimers.push(
-        setTimeout(async () => {
-          if (s.cancelled) return;
-          const id = await talk.remind(fx.minutes, fx.text);
-          if (id && s.cancelled) talk.cancelReminder(id);
-          else s.id = id;
-        }, 1500),
-      );
+      later(1500, async () => {
+        if (s.cancelled) return;
+        const id = await talk.remind(fx.minutes, fx.text);
+        if (id && s.cancelled) talk.cancelReminder(id);
+        else s.id = id;
+      });
     }
   }
 }
@@ -132,6 +173,7 @@ function resetAnswer() {
   clearPendingEffects();
   pinRunningTimers();
   states = new Map();
+  guards = []; // a running guard keeps watching until its own minutes are up
   seen = new Set();
   announced = new Set();
   spoke = false;
@@ -151,12 +193,23 @@ function starterList(now = new Date()) {
   else list.push('Tell me a joke');
   return list;
 }
+// drop, </> and new only show when there's an answer to act on; the model button says demo until one is connected
+function updateHead() {
+  const inSettings = !$('settings').hidden;
+  $('drop-btn').hidden = $('src-btn').hidden = inSettings || !lastRoot;
+  $('new-btn').hidden = inSettings || (!lastRoot && !askedEl.textContent);
+  const demo = info?.config.provider === 'demo';
+  $('gear-btn').textContent = demo ? 'demo' : 'model';
+  $('gear-btn').classList.toggle('demo', demo);
+  $('gear-btn').title = demo ? 'Demo answers only: connect a real model' : 'Which model answers';
+}
+
 function starters() {
   const box = document.createElement('div');
   box.className = 'starters';
   const t = document.createElement('div');
   t.className = 'sub-title';
-  t.textContent = 'Try asking';
+  t.textContent = 'try asking';
   box.appendChild(t);
   const row = document.createElement('div');
   row.className = 'choice-opts';
@@ -164,12 +217,13 @@ function starters() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn secondary';
-    b.textContent = s;
+    b.textContent = s.toLowerCase();
     b.onclick = () => ask(s);
     row.appendChild(b);
   }
   box.appendChild(row);
   answerEl.replaceChildren(box);
+  updateHead();
 }
 
 function thinking() {
@@ -201,7 +255,7 @@ talk.on('talk-update', (u) => {
     else statusEl.textContent = '';
   } else {
     statusEl.className = '';
-    statusEl.textContent = u.root ? '' : "Hmm, I couldn't make an answer for that. Try asking another way?";
+    statusEl.textContent = u.root ? '' : 'hmm, I got lost. ask me another way?';
   }
   $('send').textContent = u.done ? 'ask' : 'stop';
 });
@@ -230,6 +284,7 @@ function ask(text, shown) {
   sourceEl.textContent = '';
   $('send').textContent = 'stop';
   thinking();
+  updateHead();
   talk.ask(text);
 }
 
@@ -259,12 +314,17 @@ function onEvent(ev) {
   } else if (ev.kind === 'timer') {
     const s = states.get(ev.key);
     if (!s) return;
-    if (ev.op === 'reset') Object.assign(s, { left: s.total, running: false });
-    else if (s.running) Object.assign(s, { left: (s.endsAt - Date.now()) / 1000, running: false });
-    else {
+    if (ev.op === 'reset') {
+      Object.assign(s, { left: s.total, running: false });
+      pauseGuards();
+    } else if (s.running) {
+      Object.assign(s, { left: (s.endsAt - Date.now()) / 1000, running: false });
+      pauseGuards();
+    } else {
       if (s.left <= 0) s.left = s.total;
       Object.assign(s, { running: true, endsAt: Date.now() + s.left * 1000 });
       talk.pet({ kind: 'move', move: 'wave' });
+      for (const g of guards) startGuard(g);
     }
     draw();
   } else if (ev.kind === 'wear') {
@@ -273,6 +333,7 @@ function onEvent(ev) {
     const s = states.get(ev.key);
     if (!s) return;
     s.stopped = true;
+    s.waiting = false;
     if (s.id) talk.stopGuard(s.id);
     draw();
   } else if (ev.kind === 'cancel-reminder') {
@@ -344,6 +405,7 @@ setInterval(() => {
       Object.assign(s, { left: 0, running: false });
       talk.pet({ kind: 'timer-done', label: s.label });
       finished = true;
+      pauseGuards();
       continue;
     }
     const el = document.querySelector(`[data-timer="${CSS.escape(key)}"]`);
@@ -457,6 +519,7 @@ function showSettings(on) {
   $('settings').hidden = !on;
   $('body').hidden = $('ask').hidden = on;
   $('gear-btn').classList.toggle('on', on);
+  updateHead();
   if (on) {
     $('provider').value = info.config.provider;
     fillSettings();
@@ -477,22 +540,24 @@ $('settings').addEventListener('submit', async (e) => {
   }
   info = await talk.init();
   showSettings(false);
+  updateHead();
   statusEl.className = '';
   statusEl.textContent = `Now answering with ${info.providers[info.config.provider].label}.`;
 });
 
 talk.init().then((i) => {
   info = i;
-  $('title').textContent = `Ask ${i.petName}`;
+  setPetName(i.petName);
   for (const [k, v] of Object.entries(i.providers)) {
     const o = document.createElement('option');
     o.value = k;
     o.textContent = v.label;
     $('provider').appendChild(o);
   }
-  q.placeholder = `ask ${i.petName.toLowerCase()} anything...`;
   q.title = `Open me any time with ${i.hotkey}`;
-  if (i.config.provider === 'demo') statusEl.textContent = 'Demo mode: canned answers. Tap * to connect a real model.';
+  if (i.config.provider === 'demo')
+    statusEl.textContent = 'demo mode: I only know a few tricks. tap demo up top to connect a real model.';
+  updateHead();
   if (!lastRoot) starters();
   if (wantSettings) {
     wantSettings = false;

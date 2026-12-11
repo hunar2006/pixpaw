@@ -115,6 +115,7 @@ function placement() {
 }
 
 // the panel is built once, hidden, a moment after start, so the first open is instant
+let shownAt = 0;
 let panelReady = false,
   showWhenReady = false,
   pendingOpts = {};
@@ -155,6 +156,15 @@ function buildPanel() {
     panelReady = true;
     if (showWhenReady) showPanel(pendingOpts);
   });
+  // click anywhere else and the panel tucks away (an answer still streaming keeps going, and shows next time)
+  panel.on('blur', () =>
+    setTimeout(() => {
+      if (alive(panel) && panel.isVisible() && !panel.isFocused() && Date.now() - shownAt > 600) {
+        panel.hide();
+        act({ hold: false });
+      }
+    }, 150),
+  );
   panel.on('closed', () => {
     current?.abort();
     panel = null;
@@ -163,6 +173,7 @@ function buildPanel() {
 }
 
 function showPanel(opts = {}) {
+  shownAt = Date.now();
   showWhenReady = false;
   const at = placement();
   panel.setBounds({ x: at.x, y: at.y, width: PANEL_W, height: at.h });
@@ -309,7 +320,7 @@ async function ask(text) {
 
 function friendlyError(e, cfg) {
   const m = String(e.message || e);
-  if (/401|403/.test(m)) return `The ${PROVIDERS[cfg.provider].label} key was refused. Check it in settings (the * button).`;
+  if (/401|403/.test(m)) return `The ${PROVIDERS[cfg.provider].label} key was refused. Check it in settings (the model button).`;
   if (/404/.test(m)) return `Model "${cfg.model}" wasn't found. Check the model name in settings.`;
   if (/ECONNREFUSED|fetch failed/.test(m) && cfg.provider === 'ollama')
     return 'Ollama isn\'t running. Start it with "ollama serve".';
@@ -334,7 +345,7 @@ function init() {
   });
   ipcMain.handle('talk-save-config', (_e, c) => saveConfig(c || {}));
   ipcMain.on('talk-ask', (_e, text) => {
-    if (typeof text === 'string' && text.trim()) ask(text.trim().slice(0, 2000));
+    if (typeof text === 'string' && text.trim()) ask(text.trim().slice(0, 3500)); // a clip is up to 3000 plus the ask
   });
   ipcMain.on('talk-stop', () => current?.abort());
   // read the clipboard only when the clip button is pressed
@@ -391,9 +402,8 @@ function init() {
     else if (a.kind === 'move' && MOVES.includes(a.move))
       act({ anim: a.move, secs: 2.5, sound: a.move === 'cry' ? 'cry' : 'wave' });
     else if (a.kind === 'timer-done') {
-      act({ say: "time's up!", secs: 5, anim: 'play', sound: 'warn' });
-      if (Notification.isSupported())
-        new Notification({ title: petName(), body: `${a.label || 'Timer'} is done!`, silent: true }).show();
+      act({ say: "time's up!", secs: 12, anim: 'play', sound: 'done' });
+      if (Notification.isSupported()) new Notification({ title: petName(), body: `${a.label || 'Timer'} is done!` }).show();
     } else if (a.kind === 'wear' && HATS.includes(a.item)) {
       act(
         a.item === 'none'
@@ -408,7 +418,7 @@ function init() {
           .replace(/[^WKROYGLBPN.]/g, '.'),
       );
       act({ wearGrid: rows, ...(a.done ? { anim: 'smile', say: 'how do I look?', secs: 3, sound: 'smile' } : {}) });
-    } else if (a.kind === 'checklist-done') act({ say: 'all done! yay!', secs: 4, anim: 'play', sound: 'smile' });
+    } else if (a.kind === 'checklist-done') act({ say: 'all done! yay!', secs: 4, anim: 'play', sound: 'yay' });
   });
 
   desk.init({ act, petName, petBounds: () => petWindow()?.getBounds() });
@@ -473,4 +483,17 @@ function init() {
   app.on('will-quit', () => globalShortcut.unregisterAll());
 }
 
-module.exports = { init, togglePanel, openPanel, closePanel, petMoved, saveConfig, config };
+// a different pet was picked: the panel's title and placeholder follow
+const petChanged = () => alive(panel) && panel.webContents.send('talk-pet-name', petName());
+
+module.exports = {
+  init,
+  togglePanel,
+  openPanel,
+  closePanel,
+  petMoved,
+  petChanged,
+  saveConfig,
+  config,
+  hotkeyLabel: () => hotkey,
+};

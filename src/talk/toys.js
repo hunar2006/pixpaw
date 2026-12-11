@@ -1,7 +1,7 @@
 // Toys: answer cards dropped out of the panel onto the desktop. Each is its own little window that falls,
 // bounces and slides with simple physics, keeps working (timers tick, checklists tick), can be picked up
 // and thrown, and every so often the cat walks over and knocks one off the screen, like a cat does.
-const { BrowserWindow, ipcMain, screen } = require('electron');
+const { BrowserWindow, ipcMain, screen, powerMonitor } = require('electron');
 const path = require('path');
 const { fromWindow, petWindow } = require('../windows');
 
@@ -95,8 +95,8 @@ function spawn({ root, states, rect }, wa) {
   t.data = { root, states };
   toys.set(id, t);
   startLoop();
-  // the first knock comes soon after the first drop, so the demo doesn't wait
-  if (!nextKnock || nextKnock - Date.now() > 9000) nextKnock = Date.now() + 6000 + Math.random() * 3000;
+  // the first knock comes a minute after a drop; only finished cards get knocked on their own
+  if (!nextKnock || nextKnock - Date.now() > 60000) nextKnock = Date.now() + 60000 + Math.random() * 15000;
   return id;
 }
 
@@ -130,7 +130,7 @@ function restore() {
     setTimeout(() => spawn({ root: it.root, states, rect: r }, wa), i * 80);
   });
   // knocks wait a while after a restart; the cards were already there
-  nextKnock = Date.now() + 30000;
+  nextKnock = Date.now() + 90000;
 }
 
 function remove(id) {
@@ -258,7 +258,10 @@ function startLoop() {
 function maybeKnock() {
   if (knock && Date.now() > knock.until) knock = null;
   if (knock || Date.now() < nextKnock || hooks.panelOpen()) return;
-  if (knockToy(true)) nextKnock = Date.now() + 20000 + Math.random() * 20000;
+  // only while you're not typing or moving the mouse, and then every 5 to 10 minutes
+  if (powerMonitor.getSystemIdleTime() < 10) return;
+  if (knockToy(true)) nextKnock = Date.now() + 300000 + Math.random() * 300000;
+  else nextKnock = Date.now() + 30000; // nothing finished to knock: look again later
 }
 
 let tripSeq = 0;
@@ -266,7 +269,7 @@ function knockToy(random = false) {
   const pb = hooks.petBounds();
   if (!pb) return false;
   const display = screen.getDisplayMatching(pb);
-  const resting = [...toys.values()].filter((t) => settled(t) && displayOf(t).id === display.id);
+  const resting = [...toys.values()].filter((t) => settled(t) && displayOf(t).id === display.id && !(random && t.busy));
   const t = resting[random ? Math.floor(Math.random() * resting.length) : 0];
   if (!t) return false;
   const wa = display.workArea;
@@ -386,9 +389,10 @@ function init(h) {
   });
   ipcMain.on('toy-close', (e, id) => owned(e, id) && remove(id));
   // a card's timer or ticks changed: remember them (small objects only)
-  ipcMain.on('toy-state', (e, id, states) => {
+  ipcMain.on('toy-state', (e, id, states, busy) => {
     const t = owned(e, id);
     if (!t || !states || typeof states !== 'object') return;
+    t.busy = !!busy;
     const json = JSON.stringify(states);
     if (json.length > 20000) return;
     t.data.states = JSON.parse(json);

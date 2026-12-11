@@ -42,7 +42,14 @@ function petList() {
         const m = JSON.parse(fs.readFileSync(path.join(p.dir, 'manifest.json'), 'utf8'));
         const img = nativeImage.createFromPath(sheetFile);
         const idle = m.animations.idle || Object.values(m.animations)[0];
+        // first opaque row of the idle frame, so the tiles can skip the empty air above the ears
+        const { width } = img.getSize();
+        const bmp = img.toBitmap();
+        let top = 0;
+        find: for (; top < m.cell; top++)
+          for (let x = 0; x < m.cell; x++) if (bmp[((idle.row * m.cell + top) * width + x) * 4 + 3] > 0) break find;
         hit = {
+          top,
           stamp,
           dir: p.dir,
           cell: m.cell,
@@ -54,6 +61,8 @@ function petList() {
         petCache.set(id, hit);
       }
       const { stamp: _s, dir: _d, ...rest } = hit;
+      // the old procedural kitten looks rough next to the drawn pets: only listed while it's the one you use
+      if (id === 'kitten' && settings.pet !== 'kitten') continue;
       out.push({ id, name: p.name, ...rest });
     } catch {
       /* skip a broken pack */
@@ -104,11 +113,13 @@ function open() {
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
+    hasShadow: false,
     show: false,
     backgroundColor: '#00000000',
     title: 'Pixpaw',
     webPreferences: { preload: path.join(__dirname, 'home-preload.js') },
   });
+  win.setAlwaysOnTop(true, 'screen-saver'); // above the pet and its cards
   win.loadFile(path.join(__dirname, 'home.html'));
   win.once('ready-to-show', () => win.show());
   win.on('blur', () => {

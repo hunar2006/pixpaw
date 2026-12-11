@@ -128,7 +128,7 @@ const library = createLibrary({
 const EXAMPLE = `root = Stack([pet, plan, btns])
 pet = Pet("Ooh, a busy day!", "excited")
 plan = Card([todo, focus], "Your afternoon", "info")
-todo = Checklist(["Finish CS 421 MP", "Email Prof. Singh", "Gym at 6"], "To do")
+todo = Checklist(["Finish the slides", "Reply to Sam", "Gym at 6"], "To do")
 focus = Timer(25, "Deep work")
 btns = Buttons([more, cheer])
 more = Button("Make it shorter", @ToAssistant("Make the plan shorter"), "secondary")
@@ -145,12 +145,12 @@ function systemPrompt({ petName = 'Kitten', now = new Date() } = {}) {
     additionalRules: [
       'Output ONLY openui-lang statements. No markdown, no code fences, no explanation before or after.',
       'The very first line is root = Stack([...]).',
-      'The first child of root is always a Pet(...) in character: playful, warm, short.',
+      'The first child of root is always a Pet(...) in character: playful, warm, 2 to 5 words, under 24 characters (it shows in a tiny speech bubble).',
       'Keep every Text under 20 words. Use real content, never placeholders.',
       'When the user wants to focus, study or rest, include a Timer. When they list tasks, use a Checklist.',
       'When the user celebrates, mentions a holiday, or wins something, add a Wear hat (santa for Christmas).',
       'When the user wants you to wear anything else (a frog, sunglasses, a tiny cake), draw it with DrawHat: chunky, symmetrical, outlined shapes read best.',
-      'When the user wants to focus or study, add a Guard for the usual distractions (YouTube, X, Reddit, or the ones they name), with the same minutes as the Timer.',
+      'When the user wants to focus or study, add a Guard for the usual distractions (YouTube, X, Reddit, or the ones they name), with the same minutes as the Timer. The guard starts when they press start on the timer.',
       'When the user says "remind me", use a Reminder. When they want to jot something down or remember it, use a Sticky. Never use these unasked.',
       'End with Buttons that offer useful follow ups (ToAssistant) and sometimes a fun @PetDo move.',
     ],

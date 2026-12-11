@@ -21,15 +21,25 @@
         <section class="card">
           <div class="card-title">Your pet</div>
           <div id="pets" class="pets"></div>
-          <div class="btns">
-            <button class="btn" data-do="aiPet">new AI pet</button>
-            <button class="btn secondary" data-do="quickPet">quick pet from photo</button>
-          </div>
-          <div class="btns">
-            <button class="btn secondary small" data-do="import">import pack</button>
-            <button class="btn secondary small" data-do="export">export this pet</button>
-            <button class="btn secondary small" data-do="folder">pets folder</button>
-          </div>
+          <details class="more">
+            <summary>make and share pets</summary>
+            <div class="btns">
+              <button class="btn secondary small" data-do="aiPet">new AI pet from a photo</button>
+              <button class="btn secondary small" data-do="quickPet">quick pet (no AI)</button>
+            </div>
+            <div class="setting">
+              <span>Draw AI pets with</span>
+              <div class="seg" id="ai-backend">
+                <button data-v="cloudflare">Cloudflare</button><button data-v="local">my GPU</button>
+              </div>
+            </div>
+            <div class="btns">
+              <button class="btn secondary small" data-do="cfKey">Cloudflare key</button>
+              <button class="btn secondary small" data-do="import">import pack</button>
+              <button class="btn secondary small" data-do="export">export this pet</button>
+              <button class="btn secondary small" data-do="folder">pets folder</button>
+            </div>
+          </details>
         </section>
 
         <section class="card">
@@ -50,20 +60,11 @@
           </div>
         </section>
 
-        <section class="card tone-info">
-          <div class="card-title">AI</div>
+        <section class="card">
+          <div class="card-title">Who answers</div>
           <div class="setting">
-            <span>Talk model <b id="talk-model"></b></span>
+            <span><b id="talk-model"></b></span>
             <button class="btn secondary small" data-do="talkSettings">change</button>
-          </div>
-          <div class="setting">
-            <span>Draw new pets with</span>
-            <div class="seg" id="ai-backend">
-              <button data-v="cloudflare">Cloudflare</button><button data-v="local">my GPU</button>
-            </div>
-          </div>
-          <div class="btns">
-            <button class="btn secondary small" data-do="cfKey">Cloudflare key</button>
           </div>
         </section>
       </main>

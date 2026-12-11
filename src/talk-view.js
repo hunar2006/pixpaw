@@ -144,7 +144,11 @@
           [
             t('span', 'eye', ''),
             h('div', 'reminder-body', [
-              t('div', 'reminder-when', s.stopped ? 'guard off' : `on guard · ${minutes} min`),
+              t(
+                'div',
+                'reminder-when',
+                s.stopped ? 'guard off' : s.waiting && !s.id ? 'starts with the timer' : `on guard · ${minutes} min`,
+              ),
               t('div', '', apps.length ? `no ${apps.join(', ')}` : 'no distractions'),
             ]),
             s.stopped ? null : t('button', 'btn secondary', 'off', { ev: { kind: 'stop-guard', key } }),

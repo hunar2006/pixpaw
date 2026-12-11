@@ -31,6 +31,7 @@ function setPet(id) {
   store.save();
   petWindow().webContents.send('pet', loadPet(id));
   menu.refreshTray();
+  talk.petChanged();
 }
 
 function setHidden(hidden) {
@@ -76,6 +77,7 @@ const actions = {
   talk: () => talk.openPanel(),
   talkSettings: () => talk.openPanel({ settings: true }),
   openHome: () => home.open(),
+  hotkey: () => talk.hotkeyLabel(),
   update,
   setPet,
   setHidden,
@@ -99,10 +101,15 @@ ipcMain.handle('init', () => ({
 ipcMain.handle('idle', () => powerMonitor.getSystemIdleTime());
 ipcMain.handle('work-area', (_e, x, y) => screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea);
 ipcMain.on('move', (_e, x, y) => {
-  petWindow().setPosition(Math.round(x), Math.round(y));
+  // setBounds with the same size: setPosition slowly changes the window size at 125%+ scaling
+  const win = petWindow();
+  const [w, h] = petSize || win.getSize();
+  win.setBounds({ x: Math.round(x), y: Math.round(y), width: w, height: h });
   talk.petMoved();
 });
+let petSize = null; // the size the pet page asked for (reading it back at 125%+ scaling can be off by a pixel)
 ipcMain.on('resize', (_e, w, h) => {
+  petSize = [Math.round(w), Math.round(h)];
   const win = petWindow();
   const [x, y] = win.getPosition();
   win.setBounds({ x, y, width: Math.round(w), height: Math.round(h) });
@@ -115,8 +122,21 @@ app.whenReady().then(() => {
   if (process.platform === 'darwin') app.dock?.hide();
   store.load();
   createPetWindow();
-  menu.refreshTray();
   talk.init();
+  menu.refreshTray(); // after talk.init, so the menu shows the shortcut that registered
+  // first launch: tell people how to talk to the pet, once
+  if (!settings.welcomed) {
+    const key = (talk.hotkeyLabel() || '').replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl');
+    setTimeout(() => {
+      petWindow().webContents.send('act', {
+        say: key ? `double click me! (${key})` : 'double click me!',
+        secs: 7,
+        anim: 'wave',
+        sound: 'wave',
+      });
+      update({ welcomed: true });
+    }, 2500);
+  }
   // floor and walls come from the display the pet is on; a removed display moves it to one that's left
   const sendWorkArea = () =>
     petWindow().webContents.send('work-area', screen.getDisplayMatching(petWindow().getBounds()).workArea);

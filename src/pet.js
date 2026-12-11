@@ -79,13 +79,23 @@ function drawHat(cell) {
   let top = -1;
   for (let y = 0; y + run < cell && top < 0; y++) if (rowHas.slice(y, y + run).every(Boolean)) top = y;
   if (top < 0) return;
+  // the widest unbroken run of pixels in a row is the head; an upright tail beside it is a separate, thinner run
+  const widest = (y) => {
+    let best = [0, 0],
+      start = -1;
+    for (let x = 0; x <= cell; x++) {
+      const on = x < cell && img[(y * cell + x) * 4 + 3] > 0;
+      if (on && start < 0) start = x;
+      if (!on && start >= 0) {
+        if (x - start > best[1]) best = [start, x - start];
+        start = -1;
+      }
+    }
+    return best;
+  };
   // ears poke up above the skull: sit the hat on the first row that's most of the head's width
   const widths = [];
-  for (let y = top; y < Math.min(cell, top + 24); y++) {
-    let n = 0;
-    for (let x = 0; x < cell; x++) if (img[(y * cell + x) * 4 + 3] > 0) n++;
-    widths.push(n);
-  }
+  for (let y = top; y < Math.min(cell, top + 24); y++) widths.push(widest(y)[1]);
   const crown =
     top +
     Math.max(
@@ -94,14 +104,16 @@ function drawHat(cell) {
     );
   let sum = 0,
     n = 0;
-  for (let y = top; y < Math.min(cell, top + 6); y++)
-    for (let x = 0; x < cell; x++)
-      if (img[(y * cell + x) * 4 + 3] > 0) {
-        sum += x;
-        n++;
-      }
+  for (let y = crown; y < Math.min(cell, crown + 6); y++) {
+    const [x, len] = widest(y);
+    if (len) {
+      sum += x + (len - 1) / 2;
+      n++;
+    }
+  }
+  if (!n) return;
   const s = Math.max(1, Math.round(Math.max(...widths) / 18)); // scale with the head, not the cell
-  const w = grid[0].length * s,
+  const w = Math.max(...grid.map((r) => r.length)) * s,
     h = grid.length * s;
   const x0 = Math.round(sum / n - w / 2) + (hat === 'bow' || hat === 'flower' ? 4 * s : 0);
   const y0 = Math.max(0, crown - h + s) + s * (hat === 'bow' || hat === 'flower' ? 3 : 1);
@@ -263,7 +275,7 @@ function pickNext() {
   } else if (r < 0.75) setState('sit', rand(4, 10));
   else if (r < 0.85) setState('play', rand(1.5, 3));
   else setState('idle', rand(3, 6));
-  if (Math.random() < 0.08) say(pick(SAY.random));
+  if (Math.random() < 0.02) say(pick(SAY.random)); // now and then, not every minute
 }
 
 function react() {
@@ -412,10 +424,10 @@ function tick(dt) {
       play('sleep');
       y = floorY();
       zT += dt;
-      if (zT > 1.5) {
+      if (zT > 3) {
         zT = 0;
         zN = (zN % 3) + 1;
-        say('z'.repeat(zN), 1.3);
+        say('z'.repeat(zN), 2.6);
       }
       break;
     case 'react':
@@ -554,20 +566,28 @@ function sound(kind) {
   if (!settings.sound) return;
   try {
     actx = actx || new AudioContext();
-    const notes = { wave: [660, 880], smile: [784, 988, 1175], cry: [520, 390], pick: [900], land: [180], warn: [440, 330, 440] }[
-      kind
-    ] || [800];
+    const notes = {
+      wave: [660, 880],
+      smile: [784, 988, 1175],
+      cry: [520, 390],
+      pick: [900],
+      land: [180],
+      warn: [440, 330, 440],
+      done: [523, 659, 784, 1047, 784, 1047], // time's up: a little rising tune you can hear across the room
+      yay: [659, 784, 988, 1319], // everything ticked
+    }[kind] || [800];
+    const gap = kind === 'done' ? 0.14 : 0.08;
     notes.forEach((freq, i) => {
       const o = actx.createOscillator(),
         g = actx.createGain();
-      const t = actx.currentTime + i * 0.08;
-      o.type = 'square';
+      const t = actx.currentTime + i * gap;
+      o.type = kind === 'done' || kind === 'yay' ? 'triangle' : 'square';
       o.frequency.value = freq;
-      g.gain.setValueAtTime(0.035, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      g.gain.setValueAtTime(kind === 'done' ? 0.09 : 0.035, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + gap + 0.06);
       o.connect(g).connect(actx.destination);
       o.start(t);
-      o.stop(t + 0.13);
+      o.stop(t + gap + 0.07);
     });
   } catch {
     /* no audio device */

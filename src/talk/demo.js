@@ -63,7 +63,7 @@ pet = Pet("Ho ho ho!", "excited")
 hat = Wear("santa")
 card = Card([days, todo], "Holiday mode", "good")
 days = Stat("Days to Christmas", "${daysToChristmas()}")
-todo = Checklist(["Buy gifts", "Call family", "Finish finals first"], "Before the break")
+todo = Checklist(["Buy gifts", "Call family", "Wrap gifts"], "Before the break")
 btns = Buttons([crown, off])
 crown = Button("Try the crown", @ToAssistant("I aced my exam, crown me"), "secondary")
 off = Button("Dance!", @PetDo("play"))`;
@@ -105,7 +105,7 @@ note = Text("I'll nap next to you and wake you at the end.", "small")`,
     text: `root = Stack([pet, plan])
 pet = Pet("Less is more", "happy")
 plan = Card([todo], "Just the big two", "good")
-todo = Checklist(["Finish the MP", "Gym at 6"])`,
+todo = Checklist(["Finish the slides", "Gym at 6"])`,
   },
   {
     match: /joke/i,
@@ -127,7 +127,7 @@ dance = Button("Do a dance", @PetDo("play"))`;
 pet = Pet("Locking in with you!", "proud")
 card = Card([timer, guard, tips], "Focus session", "info")
 timer = Timer(25, "Deep work")
-guard = Guard(["YouTube", "X", "Reddit"], 25, "HEY! No YouTube!")
+guard = Guard(["YouTube", "X", "Reddit"], 25, "hey! eyes back here!")
 tips = Checklist(["Phone face down", "One tab open", "Water bottle filled"], "Before you start")
 btns = Buttons([longer, cheer])
 longer = Button("Make it 50 min", @ToAssistant("Make the focus timer 50 minutes"), "secondary")
@@ -138,7 +138,7 @@ cheer = Button("Cheer me on", @PetDo("play"))`,
     text: `root = Stack([pet, plan, stats, btns])
 pet = Pet("Ooh, a busy day!", "excited")
 plan = Card([todo], "Today", "info")
-todo = Checklist(["Finish the MP", "Reply to emails", "Gym at 6", "Call home"], "Tap when done")
+todo = Checklist(["Finish the slides", "Reply to emails", "Gym at 6", "Call home"], "Tap when done")
 stats = Row([s1, s2])
 s1 = Stat("Tasks", "4")
 s2 = Stat("Free time", "2h", "after 7pm")
@@ -159,9 +159,10 @@ pick = Choice("What would help most?", ["A short walk plan", "A tiny to-do list"
 ];
 
 const FALLBACK = `root = Stack([pet, card, pick])
-pet = Pet("Hi! Ask me stuff!", "curious")
-card = Card([t], "I answer with buttons, not walls of text")
-t = Text("Try planning your day, starting a focus timer, or telling me how you feel.", "small")
+pet = Pet("hmm, demo me only!", "curious")
+card = Card([t, t2], "I'm in demo mode", "warn")
+t = Text("I only know a few tricks until you connect a model (the demo button up top).", "small")
+t2 = Text("These work right now:", "small")
 pick = Choice("Try one", ["Plan my day", "Help me focus", "Remind me to drink water", "It's almost Christmas!"])`;
 
 const sleep = (ms, signal) =>
@@ -183,12 +184,11 @@ function clipAnswer(text) {
     .slice(0, 6);
   const words = text.split(/\s+/).filter(Boolean).length;
   const items = parts.length ? parts : [text.slice(0, 48)];
-  return `root = Stack([pet, card, stats, note])
+  return `root = Stack([pet, card, stats])
 pet = Pet("Nom nom! Here you go", "happy")
 card = Card([todo], "From your clipboard", "info")
 todo = Checklist([${items.map(quote).join(', ')}], "Step by step")
-stats = Row([Stat("Words", "${words}"), Stat("Steps", "${items.length}"), Stat("Read time", "${Math.max(1, Math.round(words / 230))} min")])
-note = Sticky(${quote(items[0])}, "yellow")`;
+stats = Row([Stat("Words", "${words}"), Stat("Steps", "${items.length}"), Stat("Read time", "${Math.max(1, Math.round(words / 230))} min")])`;
 }
 
 function pickAnswer(messages) {

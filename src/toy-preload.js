@@ -7,8 +7,10 @@ contextBridge.exposeInMainWorld('toy', {
   drag: (id, sx, sy) => ipcRenderer.send('toy-drag', id, sx, sy),
   release: (id, cancelled) => ipcRenderer.send('toy-release', id, cancelled),
   close: (id) => ipcRenderer.send('toy-close', id),
-  state: (id, states) => ipcRenderer.send('toy-state', id, states),
+  state: (id, states, busy) => ipcRenderer.send('toy-state', id, states, busy),
   ask: (text) => ipcRenderer.send('toy-ask', text),
   openUrl: (url) => ipcRenderer.send('talk-open-url', url),
   pet: (a) => ipcRenderer.send('talk-pet', a),
+  stopGuard: (id) => ipcRenderer.send('talk-guard-stop', id),
+  cancelReminder: (id) => ipcRenderer.send('talk-cancel-reminder', id),
 });

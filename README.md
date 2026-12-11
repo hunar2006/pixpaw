@@ -31,7 +31,7 @@ npm install
 npm start
 ```
 
-The kitten appears above your taskbar. Right click it (or the tray icon) for a short menu; **Pets and settings…** opens a small panel with every pet, size, roaming, sounds and the AI settings.
+Mango the cat appears above your taskbar and says hi. Right click it (or the tray icon) for a short menu; **Pets and settings…** opens a small panel with every pet, size, roaming, sounds and the AI settings.
 
 ## Ask your pet (it answers with UI)
 

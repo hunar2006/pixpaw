@@ -29,7 +29,14 @@ function draw() {
   if (root) saveState(); // ticks and timers survive a restart
 }
 
-const saveState = () => toy.state(id, Object.fromEntries(states));
+// a card you're still using (a timer running or paused midway, unticked items, an active guard or reminder)
+// is never a random knock target
+const busy = () =>
+  !!box.querySelector('.check-item:not(.done)') ||
+  [...states.values()].some(
+    (s) => s && (s.running || (s.total && s.left > 0 && s.left < s.total) || (s.id && !s.stopped && !s.cancelled)),
+  );
+const saveState = () => toy.state(id, Object.fromEntries(states), busy());
 
 function onEvent(ev) {
   if (ev.kind === 'check') {
@@ -45,6 +52,18 @@ function onEvent(ev) {
     else {
       if (s.left <= 0) s.left = s.total;
       Object.assign(s, { running: true, endsAt: Date.now() + s.left * 1000 });
+    }
+  } else if (ev.kind === 'wear') {
+    toy.pet({ kind: 'wear', item: ev.item });
+  } else if (ev.kind === 'stop-guard' || ev.kind === 'cancel-reminder') {
+    const s = states.get(ev.key);
+    if (!s) return;
+    if (ev.kind === 'stop-guard') {
+      Object.assign(s, { stopped: true, waiting: false });
+      if (s.id) toy.stopGuard(s.id);
+    } else {
+      s.cancelled = true;
+      if (s.id) toy.cancelReminder(s.id);
     }
   } else if (ev.kind === 'steps') {
     for (const st of ev.steps.slice(0, 4)) {

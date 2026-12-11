@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('talk', {
   guard: (apps, minutes, warning) => ipcRenderer.invoke('talk-guard', apps, minutes, warning),
   stopGuard: (id) => ipcRenderer.send('talk-guard-stop', id),
   on: (channel, fn) => {
-    if (['talk-update', 'talk-tail', 'talk-asked', 'talk-shown'].includes(channel)) ipcRenderer.on(channel, (_e, v) => fn(v));
+    if (['talk-update', 'talk-tail', 'talk-asked', 'talk-shown', 'talk-pet-name'].includes(channel))
+      ipcRenderer.on(channel, (_e, v) => fn(v));
   },
 });
