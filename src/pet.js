@@ -279,7 +279,8 @@ function layout() {
   const cell = pet.cell,
     size = cell * Math.max(1, Math.round((64 * settings.size) / cell));
   c.width = cell;
-  c.height = cell;
+  c.height = cell; // resizing clears the canvas
+  lastDrawn = '';
   c.style.width = c.style.height = size + 'px';
   W = Math.max(size, 140);
   H = size + BUBBLE_H;
@@ -526,7 +527,11 @@ function measureHead() {
   headTop = 0;
   outer: for (; headTop < pet.cell; headTop++)
     for (let x = 0; x < pet.cell; x++) if (d[(headTop * pet.cell + x) * 4 + 3] > 0) break outer;
-  bubbleAt = -1;
+  // a new pet: everything cached about the last one's frames goes
+  bubbleAt = headSent = -1;
+  topCache = new Map();
+  hatCache = new Map();
+  lastDrawn = '';
 }
 let headSent = -1,
   topCache = new Map(); // `${anim}:${frame}:${hat}` -> first opaque row, so pixels are read once per frame
@@ -558,6 +563,7 @@ function placeBubble(frameKey) {
   bubble.style.bottom = `${Math.max(0, Math.min(H - 30, H - at + 6))}px`;
 }
 
+let lastDrawn = '';
 function draw(dt) {
   const a = pet.animations[anim] || pet.animations.idle;
   animT += dt;
@@ -565,6 +571,10 @@ function draw(dt) {
   const cell = pet.cell;
   // sheets face right; flip when walking left (manifest can say facing: "left")
   const flip = (pet.facing === 'left' ? -dir : dir) < 0;
+  const key = `${pet.cell}:${anim}:${f}:${flip}:${hat === 'custom' ? customHat.join('') : hat}`;
+  // same picture as last frame: leave the canvas alone (the pet runs all day; redrawing 60 times a second costs battery)
+  if (key === lastDrawn) return placeBubble(key);
+  lastDrawn = key;
   ctx.clearRect(0, 0, cell, cell);
   ctx.save();
   if (flip) {
@@ -573,7 +583,6 @@ function draw(dt) {
   }
   ctx.drawImage(sheet, f * cell, a.row * cell, cell, cell, 0, 0, cell, cell);
   ctx.restore();
-  const key = `${pet.cell}:${anim}:${f}:${flip}:${hat === 'custom' ? customHat.join('') : hat}`;
   if (hat) drawHat(cell, key);
   placeBubble(key);
 }
