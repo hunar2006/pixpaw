@@ -176,6 +176,13 @@ Only `idle` is required. A missing animation falls back to `idle`. `fall` frame 
 
 The same pipeline exists in JavaScript (`src/ai.js`, used by the app with Cloudflare) and Python (`ai/pixpaw_ai.py`, for GPUs). Both read the animation rows, quality levels and prompts from `ai/rows.json`, so a change there reaches both.
 
+### Talk (OpenUI)
+
+1. Your question goes to the model with a system prompt built from Pixpaw's own component library (`library.prompt()` from `@openuidev/lang-core`). With OpenUI Cloud the library goes as its `]]>openui:config` block instead (`generateSystemPrompt({ cloud: true })`), and the gateway checks the answer against it while it streams.
+2. The answer streams back as OpenUI Lang. `createStreamingParser` re-parses the text so far every 40 ms, and `src/talk-view.js` turns the tree into pixel art widgets, so the panel fills in top down while the model is still typing.
+3. Common slips are patched on the spot when the answer finishes: a forgotten root, parts left out of the tree, named arguments, numbers in quotes. Anything still broken goes back to the model once with the parser's errors.
+4. Side effects run once the answer is final: the Pet line and its mood, hats (worn or drawn pixel by pixel), sticky notes, reminders, the focus guard, and `@PetDo` moves.
+
 ### The app
 
 | File                                          | What it does                                                         |
@@ -191,6 +198,8 @@ The same pipeline exists in JavaScript (`src/ai.js`, used by the app with Cloudf
 | `src/pet.js`, `src/newpet.js`, `src/setup.js` | The pages shown in each window                                       |
 | `src/talk/library.js`                         | The OpenUI component library and system prompt the pet answers with  |
 | `src/talk/session.js`, `src/talk/llm.js`      | The talk panel, model streaming, the streaming OpenUI parser         |
+| `src/talk/toys.js`, `src/talk/desk.js`        | Cards dropped on the desktop, sticky notes and reminders             |
+| `src/talk/guard.js`                           | The focus guard (reads the front window's title while it's on)       |
 | `src/talk-view.js`, `src/talk.js`             | Draws parsed OpenUI as pixel art widgets and runs them               |
 
 ## Development
