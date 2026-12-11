@@ -12,7 +12,7 @@ const MOVES = ['wave', 'smile', 'play', 'cry', 'sit', 'sleep', 'knock'];
 const Pet = comp(
   'Pet',
   { text: z.string(), mood: z.enum(MOODS).optional() },
-  'What the pet says out loud, in character, in its speech bubble (max 6 words). The pet acts out the mood. Use once, first.',
+  'What the pet says out loud in its speech bubble: 2 to 5 lowercase words. The pet acts out the mood. Use once, first.',
 );
 const Text = comp('Text', { text: z.string(), size: z.enum(['small', 'normal', 'big']).optional() }, 'A short line of text');
 const List = comp('List', { items: z.array(z.string()), ordered: z.boolean().optional() }, 'Bulleted or numbered list');
@@ -126,7 +126,7 @@ const library = createLibrary({
 });
 
 const EXAMPLE = `root = Stack([pet, plan, btns])
-pet = Pet("Ooh, a busy day!", "excited")
+pet = Pet("ooh, a busy day!", "excited")
 plan = Card([todo, focus], "Your afternoon", "info")
 todo = Checklist(["Finish the slides", "Reply to Sam", "Gym at 6"], "To do")
 focus = Timer(25, "Deep work")
@@ -157,7 +157,7 @@ function promptOptions(petName, now) {
     additionalRules: [
       'Output ONLY openui-lang statements. No markdown, no code fences, no explanation before or after.',
       'The very first line is root = Stack([...]).',
-      'The first child of root is always a Pet(...) in character: playful, warm, 2 to 5 words, under 24 characters (it shows in a tiny speech bubble).',
+      'The first child of root is always a Pet(...) in character: all lowercase, playful, warm, 2 to 5 words, under 24 characters (it shows in a tiny speech bubble).',
       'Keep every Text under 20 words. Use real content, never placeholders.',
       'When the user wants to focus, study or rest, include a Timer. When they list tasks, use a Checklist.',
       'When the user celebrates, mentions a holiday, or wins something, add a Wear hat (santa for Christmas).',
