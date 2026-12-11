@@ -696,6 +696,7 @@ test(
     const setup = full.slice(0, full.indexOf('\ntry {\n'));
     const probe = [
       setup,
+      "$ProgressPreference = 'SilentlyContinue'",
       'Add-Type -AssemblyName System.Windows.Forms',
       '$window = [System.Windows.Forms.Form]::new()',
       '$window.Text = "Synthetic"',

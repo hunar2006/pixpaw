@@ -1,10 +1,12 @@
 # Pixpaw
 
-A pixel art pet that lives on your desktop, and the chat you ask things is the pet itself. Ask it to plan your day and it answers with a checklist you can tick. Ask it to help you focus and you get a real timer, and it yells at you if you open YouTube. Drop its answers onto your desktop and it hops on them, naps on them, and knocks the finished ones off the screen.
+![Live Windows recording of Mango turning a Nebius answer into a desktop checklist, napping on it, then swatting it away](docs/drop.gif)
 
-![Pixpaw recorded running: a santa hat, a sticky note, cards dropped on the taskbar, the cat knocking one off and napping on another](docs/talk.gif)
+**The pet is the chat.** Ask Mango for a tiny break. A model writes [OpenUI Lang](https://openui.com) as you watch. Press **drop** and the checklist lands on your taskbar as a real window. Mango can sleep on it while you work.
 
-Free and open source (MIT). Answers are written in [OpenUI Lang](https://openui.com) by the model you pick (Nebius, OpenAI, OpenRouter, Ollama, any OpenAI compatible URL), or by a built in demo mode that needs no key.
+[Download Pixpaw](https://github.com/hunar2006/pixpaw/releases) · Windows, macOS and Linux · Free and open source (MIT)
+
+**Try it without a key.** Double click Mango, choose **make a tiny break checklist**, then **drop → nap here**. Tick the last box and tap **knock**. These first tricks work offline. Tap **demo** to connect a live model. The clip above was recorded with Nebius GLM 5.3 Flash in the actual Electron app on Windows.
 
 - **Ask it anything** (Ctrl+Shift+Space or double click the pet): it answers with timers, checklists, tables, choices, sticky notes and reminders instead of a wall of text, and acts each answer out
 - **It can look at your screen** when you press look: an error becomes a checklist of fixes, a long page its key points
@@ -39,9 +41,9 @@ Press **Ctrl+Shift+Space** (Cmd+Shift+Space on Mac), double click the pet, or ri
 
 Copied a messy email, a recipe or a syllabus? Press **clip** and the pet eats your clipboard and hands back a checklist. Stuck on an error, a form or a long page? Type your question (or nothing) and press **look**: the pet takes one screenshot of the screen it's on and answers about it, say with a checklist of fixes. It only looks when you press look, sends the shot only to the model you picked, and doesn't keep it. Looking needs a model that can see: OpenUI Cloud, Gemini, OpenAI or OpenRouter. Up arrow brings back what you asked before, and **test** in settings checks your key in one click.
 
-Press **drop** in the panel and the answer's cards fall out onto your taskbar as real little windows. They stack, keep working (a timer keeps ticking), stay where you left them after a restart, and you can pick them up and throw them. And once you've finished a card (timer done, everything ticked), the cat eventually walks over and knocks it off the screen, because it's a cat. It leaves the ones you're still using alone, and a knock button sends it after any card. It also hops up onto the cards, and when you've been away for a while it naps on one. Pick that card up and it falls off, surprised. The pet acts it out too: it says its line in its speech bubble, cheers when you tick everything off, and does a dance when the timer ends.
+Press **drop** in the panel and the answer's cards fall out onto your taskbar as real little windows. They stack, keep working (a timer keeps ticking), stay where you left them after a restart, and you can pick them up and throw them. And once you've finished a card (timer done, everything ticked), the cat eventually walks over and knocks it off the screen, because it's a cat. It leaves the ones you're still using alone, and the **knock** button sends it after that particular card. It also hops up onto the cards, and when you've been away for a while it naps on one. Pick that card up and it falls off, surprised. The pet acts it out too: it says its line in its speech bubble, cheers when you tick everything off, and does a dance when the timer ends.
 
-The model never writes paragraphs. It writes [OpenUI Lang](https://www.openui.com/docs/openui-lang/syntax), a few lines that describe an interface, and Pixpaw draws it in pixel art **while it streams in**. Buttons can ask a follow up (`@ToAssistant`), open a link (`@OpenUrl`), or make the pet move (`@PetDo("play")`). Press `</>` in the panel to see the OpenUI Lang behind each answer.
+The model never writes paragraphs. It writes [OpenUI Lang](https://www.openui.com/docs/openui-lang/syntax), a few lines that describe an interface, and Pixpaw draws it in pixel art **while it streams in**. Buttons can ask a follow up (`@ToAssistant`), open a link (`@OpenUrl`), or make the pet move (`@PetDo("play")`). Press `</>` before you ask to watch the code and the answer appear side by side.
 
 **Who answers.** Out of the box it runs in demo mode with canned answers, so you can try it with no key. Press **demo** in the panel's header to connect a real model. Any OpenAI compatible endpoint works:
 
@@ -54,7 +56,7 @@ The model never writes paragraphs. It writes [OpenUI Lang](https://www.openui.co
 | Ollama (offline)     | Install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b`, pick Ollama, done                                                                           |
 | Custom               | Any server with `/chat/completions`                                                                                                                             |
 
-Keys are stored encrypted with your OS keychain, and only your question goes to the provider you pick. The OpenUI parser runs locally and sends nothing at runtime. (Its npm install step sends one anonymous install ping; set `OPENUI_TELEMETRY_DISABLED=1` before `npm install` to skip it.)
+**Privacy.** Demo answers stay local. A connected provider gets the system prompt, your request and up to four earlier exchanges. **clip** includes copied text. **look** is only available on providers that accept images and sends a screenshot of the pet's display. Close sensitive windows first. **new** clears the model conversation. The focus guard only checks the front window title locally while active. Keys use the OS keychain when available. On systems without secure storage, settings can contain readable keys. The OpenUI parser runs locally and sends nothing at runtime. (Its npm install step sends one anonymous install ping; set `OPENUI_TELEMETRY_DISABLED=1` before `npm install` to skip it.)
 
 ## Making pets
 
@@ -206,6 +208,8 @@ The same pipeline exists in JavaScript (`src/ai.js`, used by the app with Cloudf
 
 ```bash
 npm test                         # node:test suite
+node scripts/eval.js             # 46 synthetic prompts in offline demo mode
+node scripts/eval.js --help      # live model options and request limits
 pip install numpy pillow pytest
 pytest test                      # Python pipeline with the mock backend
 npm run lint                     # ESLint and Prettier

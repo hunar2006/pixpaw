@@ -195,8 +195,9 @@ function updateHead() {
   $('new-btn').hidden = inSettings || (!lastRoot && !askedEl.textContent);
   const demo = info?.config.provider === 'demo';
   $('gear-btn').textContent = demo ? 'demo' : 'model';
+  $('look-btn').hidden = !info?.providers[info.config.provider]?.vision;
   $('gear-btn').classList.toggle('demo', demo);
-  $('gear-btn').title = demo ? 'Demo answers only: connect a real model' : 'Which model answers';
+  $('gear-btn').title = demo ? 'Connect a real model' : info?.config.model || 'Which model answers';
 }
 
 function starters() {
@@ -583,6 +584,7 @@ function fillSettings() {
 
 function showSettings(on) {
   $('settings').hidden = !on;
+  if (!on) $('api-key').value = '';
   $('pages').hidden = $('ask').hidden = on;
   if (on) inspect(false);
   $('gear-btn').classList.toggle('on', on);
@@ -640,7 +642,7 @@ $('clip-btn').onclick = async () => {
   const text = await talk.clip();
   if (!text) {
     statusEl.className = '';
-    statusEl.textContent = 'Copy some text first (an email, a recipe, a to-do list), then press clip.';
+    statusEl.textContent = 'Copy some text first (an email, a recipe, a task list), then press clip.';
     return;
   }
   const words = text.split(/\s+/).filter(Boolean).length;

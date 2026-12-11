@@ -467,18 +467,22 @@ function friendlyError(e, cfg) {
 // ---------- wiring ----------
 
 function init() {
-  ipcMain.on('talk-toggle', togglePanel);
-  ipcMain.on('talk-close', closePanel);
+  ipcMain.on('talk-toggle', (e) => fromWindow(e, petWindow()) && togglePanel());
+  ipcMain.on('talk-close', (e) => fromWindow(e, panel) && closePanel());
   ipcMain.on('talk-inspect', (e, on) => {
     if (!fromWindow(e, panel)) return;
     inspecting = on === true;
     petMoved();
   });
-  ipcMain.handle('talk-init', () => {
+  ipcMain.handle('talk-init', (e) => {
+    if (!fromWindow(e, panel)) return null;
     const c = config();
     return {
       providers: Object.fromEntries(
-        Object.entries(PROVIDERS).map(([k, v]) => [k, { label: v.label, baseUrl: v.baseUrl, model: v.model, noKey: !!v.noKey }]),
+        Object.entries(PROVIDERS).map(([k, v]) => [
+          k,
+          { label: v.label, baseUrl: v.baseUrl, model: v.model, noKey: !!v.noKey, vision: !!v.vision },
+        ]),
       ),
       config: { provider: c.provider, baseUrl: c.baseUrl, model: c.model, hasKey: !!c.apiKey },
       petName: petName(),
@@ -489,7 +493,7 @@ function init() {
   ipcMain.handle('talk-save-config', (e, c) => (fromWindow(e, panel) ? saveConfig(c) : { ok: false }));
   // timers pinned at the top of the panel, kept so they come back after a restart
   ipcMain.on('pet-head', (e, y) => {
-    if (e.sender !== petWindow()?.webContents || !Number.isFinite(y)) return;
+    if (!fromWindow(e, petWindow()) || !Number.isFinite(y)) return;
     petHead = Math.max(0, Math.min(400, y));
     petMoved();
   });
@@ -510,7 +514,7 @@ function init() {
     if (!fromWindow(e, panel) || !panel.isVisible() || typeof text !== 'string') return;
     look(text.trim().slice(0, 500) || 'What am I looking at? Help me with it.');
   });
-  ipcMain.on('talk-stop', () => current?.abort());
+  ipcMain.on('talk-stop', (e) => fromWindow(e, panel) && current?.abort());
   // read the clipboard only when the clip button is pressed
   ipcMain.handle('talk-clip', async (e) => {
     if (!fromWindow(e, panel)) return '';
@@ -537,7 +541,8 @@ function init() {
       return { ok: false, error: friendlyError(err, cfg) };
     }
   });
-  ipcMain.on('talk-reset', () => {
+  ipcMain.on('talk-reset', (e) => {
+    if (!fromWindow(e, panel)) return;
     current?.abort();
     seq++; // the panel skipped an id too, so the next answer lines up
     history = [];
@@ -633,11 +638,16 @@ function init() {
       act({ say: 'try nap here or knock!', secs: 2 });
     }
   });
-  ipcMain.on('talk-sticky', (_e, text, color) => {
+  ipcMain.on('talk-sticky', (e, text, color) => {
+    if (!fromWindow(e, panel)) return;
     if (typeof text === 'string' && text.trim()) desk.addSticky(text, color);
   });
-  ipcMain.handle('talk-remind', (_e, minutes, text) => desk.addReminder(minutes, String(text || '')));
-  ipcMain.on('talk-cancel-reminder', (_e, id) => desk.cancelReminder(String(id)));
+  ipcMain.handle('talk-remind', (e, minutes, text) =>
+    fromWindow(e, panel) ? desk.addReminder(minutes, String(text || '')) : null,
+  );
+  ipcMain.on('talk-cancel-reminder', (e, id) => {
+    if (fromWindow(e, panel) || toys.fromToy(e)) desk.cancelReminder(String(id));
+  });
   guard.init({
     act,
     onStop: (id) => {
