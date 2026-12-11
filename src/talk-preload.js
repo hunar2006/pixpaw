@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('talk', {
   stop: () => ipcRenderer.send('talk-stop'),
   reset: () => ipcRenderer.send('talk-reset'),
   close: () => ipcRenderer.send('talk-close'),
+  inspect: (on) => ipcRenderer.send('talk-inspect', on),
   drop: (items) => ipcRenderer.send('talk-drop', items),
   clip: () => ipcRenderer.invoke('talk-clip'),
   test: (c) => ipcRenderer.invoke('talk-test', c),

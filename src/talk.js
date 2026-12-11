@@ -180,23 +180,44 @@ function resetAnswer() {
   final = false;
 }
 
-// before the first question: a few things to try, picked for the time of day
-function starterList(now = new Date()) {
-  const h = now.getHours();
-  const list = ['Put a tiny frog on your head', 'Help me focus'];
-  if (h >= 5 && h < 12) list.push('Plan my day');
-  else if (h < 17) list.push("I'm tired");
-  else if (h < 23) list.push('Help me wind down');
-  else list.push("I can't sleep");
-  list.push('Remind me to drink water');
-  if (now.getMonth() === 11 && now.getDate() <= 25) list.push("It's almost Christmas!");
-  else list.push('Tell me a joke');
-  return list;
+// Small hand drawn sprites for the first four asks.
+const icons = {
+  list: ['..kkkkk..', '.kbwwwbk.', '.kbbbbbk.', '.kwwwwwk.', '.kgwkkwk.', '.kwwwwwk.', '.kgwkkwk.', '.kwwwwwk.', '.kkkkkkk.'],
+  frog: ['.kk...kk.', 'kggk.kggk', 'kwkwgwkwk', 'kgggggggk', 'kgpgggpgk', 'kgkkkkkgk', '.kgggggk.', '..kkkkk..'],
+  clock: ['.kk...kk.', 'kyykkkyyk', '.kwwwwwk.', 'kwwwkwwwk', 'kwwwkkkwk', 'kwwwwwwwk', '.kwwwwwk.', '..kkkkk..', '.k.....k.'],
+  gift: ['..kk.kk..', '.krkkrrk.', '..kryrk..', 'kkkkkkkkk', 'krrryrrrk', 'kkkkkkkkk', '.krryrrk.', '.krryrrk.', '.kkkkkkk.'],
+  star: ['....k....', '...kyk...', '...kyk...', 'kkkyyykkk', '.kyyyyyk.', '..kyyyk..', '..kykyk..', '.kyk.kyk.', '.kk...kk.'],
+};
+function icon(name) {
+  const colors = { k: '#1e161e', w: '#fff', b: '#74c0fc', y: '#ffd23f', r: '#e03131', g: '#66c757', p: '#ff7eb6' };
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 9;
+  const ctx = canvas.getContext('2d');
+  icons[name].forEach((row, y) =>
+    [...row].forEach((c, x) => {
+      if (colors[c]) {
+        ctx.fillStyle = colors[c];
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }),
+  );
+  return canvas;
 }
-// drop, </> and new only show when there's an answer to act on; the model button says demo until one is connected
+function starterList(now = new Date()) {
+  return [
+    ['list', 'make a tiny break checklist', 'drop it onto your desktop and let me nap on it'],
+    ['frog', 'put a tiny frog on your head', 'watch me draw a hat, pixel by pixel'],
+    ['clock', 'help me focus', 'start a timer and i’ll guard your focus'],
+    now.getMonth() === 11 && now.getDate() <= 25
+      ? ['gift', 'it’s almost christmas!', 'count down with me']
+      : ['star', 'tell me a joke', 'i’ve been practicing'],
+  ];
+}
 function updateHead() {
   const inSettings = !$('settings').hidden;
-  $('drop-btn').hidden = $('src-btn').hidden = inSettings || !lastRoot;
+  $('drop-btn').hidden =
+    inSettings || !final || !lastRoot?.props?.children?.some((c) => DROPPABLE.includes(c?.typeName) && !c.partial);
+  $('src-btn').hidden = inSettings;
   $('new-btn').hidden = inSettings || (!lastRoot && !askedEl.textContent);
   const demo = info?.config.provider === 'demo';
   $('gear-btn').textContent = demo ? 'demo' : 'model';
@@ -207,21 +228,28 @@ function updateHead() {
 function starters() {
   const box = document.createElement('div');
   box.className = 'starters';
-  const t = document.createElement('div');
-  t.className = 'sub-title';
-  t.textContent = 'try asking';
-  box.appendChild(t);
-  const row = document.createElement('div');
-  row.className = 'choice-opts';
-  for (const s of starterList()) {
+  const t = document.createElement('strong');
+  t.textContent = 'try a trick';
+  box.append(t);
+  for (const [name, question, hint] of starterList()) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'btn secondary';
-    b.textContent = s.toLowerCase();
-    b.onclick = () => ask(s);
-    row.appendChild(b);
+    b.className = 'trick';
+    const label = document.createElement('div');
+    const detail = document.createElement('span');
+    detail.textContent = hint;
+    label.append(question, detail);
+    b.append(icon(name), label);
+    b.onclick = () => ask(question);
+    box.append(b);
   }
-  box.appendChild(row);
+  const hint = document.createElement('div');
+  hint.className = 'intro';
+  hint.textContent =
+    info?.config.provider === 'demo'
+      ? 'demo mode plays a few tricks offline. tap demo to connect a model.'
+      : 'tap </> to see the OpenUI Lang as i draw.';
+  box.append(hint);
   answerEl.replaceChildren(box);
   updateHead();
 }
@@ -245,7 +273,7 @@ talk.on('talk-update', (u) => {
   if (u.thinking) return thinking();
   final = !!u.final;
   lastRoot = u.root;
-  sourceEl.textContent = u.source || '';
+  showSource(u.source, u.final || u.error ? 'done' : 'drawing');
   draw();
   if (u.error) {
     statusEl.className = 'bad';
@@ -257,7 +285,7 @@ talk.on('talk-update', (u) => {
     statusEl.className = '';
     statusEl.textContent = u.root ? '' : 'hmm, I got lost. ask me another way?';
   }
-  $('send').textContent = u.done ? 'ask' : 'stop';
+  $('send').textContent = u.final || u.error ? 'ask' : 'stop';
 });
 
 // ---------- asking ----------
@@ -281,7 +309,7 @@ function ask(text, shown, look = false) {
   askedEl.textContent = shown || text;
   lastRoot = null;
   answerEl.replaceChildren();
-  sourceEl.textContent = '';
+  showSource('', 'waiting');
   $('send').textContent = 'stop';
   thinking();
   updateHead();
@@ -293,6 +321,7 @@ $('ask').addEventListener('submit', (e) => {
   e.preventDefault();
   if ($('send').textContent === 'stop') {
     talk.stop();
+    $('stream-state').textContent = 'stopped';
     $('send').textContent = 'ask';
     statusEl.textContent = '';
     return;
@@ -490,7 +519,7 @@ $('drop-btn').onclick = () => {
   lastRoot = null;
   $('send').textContent = 'ask';
   askedEl.textContent = '';
-  sourceEl.textContent = '';
+  showSource();
   statusEl.textContent = '';
   starters();
 };
@@ -502,14 +531,26 @@ $('new-btn').onclick = () => {
   $('send').textContent = 'ask';
   askedEl.textContent = '';
   answerEl.replaceChildren();
-  sourceEl.textContent = '';
+  showSource();
   statusEl.textContent = '';
   starters();
   q.focus();
 };
+function showSource(source, state) {
+  const bottom = sourceEl.scrollHeight - sourceEl.scrollTop - sourceEl.clientHeight < 24;
+  sourceEl.textContent = source || '';
+  $('stream-state').textContent = state || 'ready';
+  if (bottom || !source) sourceEl.scrollTop = sourceEl.scrollHeight;
+}
+function inspect(on) {
+  $('inspector').hidden = !on;
+  $('src-btn').classList.toggle('on', on);
+  $('src-btn').setAttribute('aria-pressed', String(on));
+  talk.inspect(on);
+}
 $('src-btn').onclick = () => {
-  sourceEl.hidden = !sourceEl.hidden;
-  $('src-btn').classList.toggle('on', !sourceEl.hidden);
+  inspect($('inspector').hidden);
+  q.focus();
 };
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') talk.close();
@@ -562,7 +603,8 @@ function fillSettings() {
 
 function showSettings(on) {
   $('settings').hidden = !on;
-  $('body').hidden = $('ask').hidden = on;
+  $('pages').hidden = $('ask').hidden = on;
+  if (on) inspect(false);
   $('gear-btn').classList.toggle('on', on);
   updateHead();
   if (on) {
@@ -602,8 +644,6 @@ talk.init().then((i) => {
     $('provider').appendChild(o);
   }
   q.title = `Open me any time with ${i.hotkey}`;
-  if (i.config.provider === 'demo')
-    statusEl.textContent = 'demo mode: I only know a few tricks. tap demo up top to connect a real model.';
   updateHead();
   if (!lastRoot) starters();
   if (wantSettings) {

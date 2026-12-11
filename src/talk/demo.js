@@ -28,6 +28,16 @@ todo = Checklist(["Drink a glass of water", "Reply to one message", "Stretch for
 
 const ANSWERS = [
   {
+    match: /tiny break|break checklist/i,
+    text: `root = Stack([pet, card, btns])
+pet = Pet("can i nap on it?", "curious")
+card = Card([todo], "Tiny break", "info")
+todo = Checklist(["Sip some water", "Stretch like a cat", "Look out the window"])
+btns = Buttons([focus, cheer])
+focus = Button("Focus next", @ToAssistant("help me focus"), "secondary")
+cheer = Button("Stretch with me", @PetDo("play"))`,
+  },
+  {
     match: /wind down|can't sleep|cant sleep|bedtime|night/i,
     text: `root = Stack([pet, cap, card, btns])
 pet = Pet("Pajama mode on", "sleepy")

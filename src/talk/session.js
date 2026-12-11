@@ -114,18 +114,20 @@ function saveConfig({ provider, baseUrl, model, apiKey }) {
 
 // ---------- the panel ----------
 
-let petHead = 0;
+let petHead = 0,
+  inspecting = false;
 function placement() {
   const pb = petWindow().getBounds();
   const wa = screen.getDisplayMatching(pb).workArea;
   const cx = pb.x + pb.width / 2;
-  const x = Math.round(Math.min(Math.max(cx - PANEL_W / 2, wa.x + 4), wa.x + wa.width - PANEL_W - 4));
+  const width = Math.min(inspecting ? PANEL_W + 326 : PANEL_W, wa.width - 8);
+  const x = Math.round(Math.min(Math.max(cx - PANEL_W / 2, wa.x + 4), wa.x + wa.width - width - 4));
   // short screens (a 1080p laptop at 150%) get a shorter panel, so it never covers the pet
   // the panel's tail ends just above the pet's speech bubble, which sits on its head (head: px from the window top)
   const bottom = pb.y + Math.max(8, petHead - 24);
   const h = Math.round(Math.min(PANEL_H, Math.max(320, bottom - wa.y - 4)));
   const y = Math.round(Math.max(wa.y + 4, bottom - h));
-  return { x, y, h, tail: Math.round(Math.min(Math.max(cx - x, 30), PANEL_W - 30)) };
+  return { x, y, h, width, tail: Math.round(Math.min(Math.max(cx - x, 30), width - 30)) };
 }
 
 // the panel is built once, hidden, a moment after start, so the first open is instant
@@ -135,12 +137,13 @@ let panelReady = false,
   pendingOpts = {};
 function buildPanel() {
   if (panel && !panel.isDestroyed()) return;
+  inspecting = false;
   const at = placement();
   panelReady = false;
   panel = new BrowserWindow({
     x: at.x,
     y: at.y,
-    width: PANEL_W,
+    width: at.width,
     height: at.h,
     frame: false,
     transparent: true,
@@ -190,13 +193,13 @@ function showPanel(opts = {}) {
   shownAt = Date.now();
   showWhenReady = false;
   const at = placement();
-  panel.setBounds({ x: at.x, y: at.y, width: PANEL_W, height: at.h });
+  panel.setBounds({ x: at.x, y: at.y, width: at.width, height: at.h });
   panel.webContents.send('talk-tail', at.tail);
   panel.webContents.send('talk-shown', opts); // the page plays its pop-in (and opens settings if asked)
   panel.show();
   panel.focus();
   panel.webContents.focus(); // Windows: make sure typing lands in the box after a global hotkey
-  setTimeout(() => panel && !panel.isDestroyed() && !panel.isFocused() && panel.focus(), 200); // electron#2867
+  setTimeout(() => alive(panel) && panel.isVisible() && !panel.isFocused() && panel.focus(), 200); // electron#2867
 }
 
 function openPanel(opts = {}) {
@@ -236,7 +239,7 @@ function petMoved() {
     follow = null;
     if (!panel || panel.isDestroyed()) return;
     const at = placement();
-    panel.setBounds({ x: at.x, y: at.y, width: PANEL_W, height: at.h }); // setBounds: setPosition drifts in size at 125%+ scaling
+    panel.setBounds({ x: at.x, y: at.y, width: at.width, height: at.h }); // setBounds: setPosition drifts in size at 125%+ scaling
     panel.webContents.send('talk-tail', at.tail);
   }, 16);
 }
@@ -460,6 +463,11 @@ function friendlyError(e, cfg) {
 function init() {
   ipcMain.on('talk-toggle', togglePanel);
   ipcMain.on('talk-close', closePanel);
+  ipcMain.on('talk-inspect', (e, on) => {
+    if (!fromWindow(e, panel)) return;
+    inspecting = on === true;
+    petMoved();
+  });
   ipcMain.handle('talk-init', () => {
     const c = config();
     return {
