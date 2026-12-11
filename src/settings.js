@@ -24,6 +24,8 @@ const DEFAULTS = {
   talkPinned: [], // timers pinned at the top of the Talk panel: { label, endsAt, total }
   talkGreet: true, // once a day: 'morning! plan the day?' and 'wind down with me?'
   talkGreeted: {}, // slot -> the day it last said it
+  hat: null, // the hat the pet has on: a name, or 'custom' with hatGrid rows
+  hatGrid: null,
   welcomed: false, // the one time 'double click me!' hint was shown
 };
 

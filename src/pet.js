@@ -174,6 +174,11 @@ async function start() {
   settings = init.settings;
   area = init.workArea;
   await setPet(init.pet);
+  // the hat it had on last time
+  if (init.hat === 'custom' && Array.isArray(init.hatGrid)) {
+    customHat = init.hatGrid;
+    hat = 'custom';
+  } else if (HATS[init.hat]) hat = init.hat;
   x = area.x + Math.random() * (area.width - W);
   y = floorY();
 

@@ -97,6 +97,8 @@ ipcMain.handle('init', () => ({
   pet: loadPet(settings.pet),
   settings: publicSettings(),
   workArea: screen.getPrimaryDisplay().workArea,
+  hat: settings.hat || null,
+  hatGrid: settings.hatGrid || null,
 }));
 ipcMain.handle('idle', () => powerMonitor.getSystemIdleTime());
 ipcMain.handle('cursor', () => screen.getCursorScreenPoint());
