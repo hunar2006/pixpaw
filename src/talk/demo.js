@@ -121,6 +121,17 @@ again = Button("Another one", @ToAssistant("Tell me another joke"), "secondary")
 dance = Button("Do a dance", @PetDo("play"))`;
     },
   },
+  {
+    match: /what can you do|who are you|what are you|^\s*(hi|hello|hey|yo|sup)\b/i,
+    text: `root = Stack([pet, card, btns])
+pet = Pet("hi! I'm your desk buddy", "excited")
+card = Card([what], "Ask me and I build it", "info")
+what = List(["Timers and focus sessions (I guard you from YouTube)", "Checklists you can tick", "Sticky notes and reminders on your desktop", "Hats! Even ones I draw myself", "Press look and I'll read your screen"])
+btns = Buttons([focus, frog, plan])
+focus = Button("Help me focus", @ToAssistant("Help me focus"))
+frog = Button("Wear a frog", @ToAssistant("Put a tiny frog on your head"), "secondary")
+plan = Button("Plan my day", @ToAssistant("Plan my day"), "secondary")`,
+  },
   // follow ups from the compare answer's choice
   {
     match: /^(typing|drawing|carrying it all day)$/i,
