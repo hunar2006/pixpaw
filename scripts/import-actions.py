@@ -99,6 +99,22 @@ for r, name in enumerate(ROWS):
         cells.append((spr, lift, dx))
     rows[name] = cells
 
+# MATCH=1: Gemini drew this sheet in a different shade than the lineup; scale the new
+# frames' colors so their median matches the pack's idle frame
+if os.environ.get('MATCH') == '1':
+    idle = np.array(sheet.crop((0, 0, C, C))).astype(float)
+    target = np.median(idle[idle[:, :, 3] > 0][:, :3], axis=0)
+    allpx = np.concatenate([np.array(s)[np.array(s)[:, :, 3] > 0][:, :3] for cells in rows.values() for s, _, _ in cells])
+    gain = target / np.maximum(np.median(allpx, axis=0), 1)
+    print('color gain', np.round(gain, 2))
+    for name, cells in rows.items():
+        fixed = []
+        for spr, lift, dx in cells:
+            arr = np.array(spr).astype(float)
+            arr[:, :, :3] = np.clip(arr[:, :, :3] * gain, 0, 255)
+            fixed.append((Image.fromarray(arr.astype(np.uint8), 'RGBA'), lift, dx))
+        rows[name] = fixed
+
 # one palette with the pack's own colors plus the new frames
 def pal_strip(imgs):
     strip = Image.new('RGBA', (sum(i.width for i in imgs), max(i.height for i in imgs)))
