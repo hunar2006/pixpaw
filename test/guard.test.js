@@ -683,7 +683,7 @@ test('real child process synthetic pipeline: streams UTF-8 titles and tears down
 });
 
 test(
-  'Windows PowerShell Reflection.Emit P/Invoke binds cleanly with zero stderr (synthetic IntPtr.Zero call only)',
+  'Windows watcher returns a real character count on an isolated hidden test window',
   {
     skip: process.platform !== 'win32',
   },
@@ -691,12 +691,16 @@ test(
     const psExe = process.env.SystemRoot
       ? `${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`
       : 'powershell.exe';
-    // Take the exact Reflection.Emit setup from buildWinScript and stop before the loop (calls GetWindowTextW on IntPtr.Zero only)
+    // A null handle always returns zero and misses a lost native return value. Only read our own hidden form.
     const full = buildWinScript({ parentPid: process.pid, maxSecs: 30, pollMs: 1000 });
     const setup = full.slice(0, full.indexOf('\ntry {\n'));
     const probe = [
       setup,
-      '$n = $fg::GetWindowTextW([IntPtr]::Zero, $sb, 512)',
+      'Add-Type -AssemblyName System.Windows.Forms',
+      '$window = [System.Windows.Forms.Form]::new()',
+      '$window.Text = "Synthetic"',
+      '$n = $fg::GetWindowTextW($window.Handle, $sb, 512)',
+      '$window.Dispose()',
       '$w.WriteLine("OK:" + $n + ":\u2014")',
       'if ($null -ne $parent) { $parent.Dispose() }',
       '$w.Dispose()',
@@ -720,6 +724,6 @@ test(
 
     assert.strictEqual(res.code, 0, res.err);
     assert.strictEqual(res.err, '');
-    assert.strictEqual(res.out, 'OK:0:—');
+    assert.strictEqual(res.out, 'OK:9:—');
   },
 );

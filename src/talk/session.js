@@ -16,6 +16,7 @@ const path = require('path');
 const { createStreamingParser } = require('@openuidev/lang-core');
 const { library, systemPrompt, HATS } = require('./library');
 const { PROVIDERS, cleanOpenUI, streamChat, repairNote } = require('./llm');
+const { resolveConfig } = require('./config');
 const { finishAnswer } = require('./answer');
 const store = require('../settings');
 const { settings } = store;
@@ -83,7 +84,7 @@ function findPet(node) {
 // ---------- config ----------
 
 function config() {
-  const provider = PROVIDERS[settings.talkProvider] ? settings.talkProvider : 'demo';
+  const provider = Object.hasOwn(PROVIDERS, settings.talkProvider) ? settings.talkProvider : 'demo';
   const d = PROVIDERS[provider];
   return {
     provider,
@@ -93,22 +94,22 @@ function config() {
   };
 }
 
-function saveConfig({ provider, baseUrl, model, apiKey }) {
-  if (!PROVIDERS[provider]) return { ok: false, error: 'Pick a provider.' };
+const resolveInput = (input) => resolveConfig(input, settings, () => store.getSecret('talkKey'));
+
+function saveConfig(input) {
+  const { provider, baseUrl, model, apiKey, error } = resolveInput(input);
+  if (error) return { ok: false, error };
   const d = PROVIDERS[provider];
-  const url = (baseUrl || d.baseUrl || '').trim();
-  if (provider !== 'demo' && !/^https?:\/\/\S+$/i.test(url))
-    return { ok: false, error: 'The base URL should start with https://' };
-  if (provider !== 'demo' && !(model || d.model)) return { ok: false, error: 'Type a model name.' };
-  // check everything before changing anything; a key belongs to the provider it was pasted for
-  const switched = provider !== settings.talkProvider;
-  const key = (apiKey || '').trim();
-  if (!d.noKey && !key && (switched || !store.getSecret('talkKey'))) return { ok: false, error: 'Paste your API key.' };
+  const previous = config();
+  if (previous.provider !== provider || previous.baseUrl !== baseUrl || previous.model !== model || previous.apiKey !== apiKey) {
+    current?.abort();
+    history = []; // earlier questions (including clips) belong to the previous provider
+  }
   settings.talkProvider = provider;
-  settings.talkBaseUrl = url === d.baseUrl ? '' : url;
-  settings.talkModel = (model || '').trim() === d.model ? '' : (model || '').trim();
-  if (key) store.setSecret('talkKey', key);
-  else if (switched) settings.talkKey = '';
+  settings.talkBaseUrl = baseUrl === d.baseUrl ? '' : baseUrl;
+  settings.talkModel = model === d.model ? '' : model;
+  if (!apiKey) settings.talkKey = '';
+  else if (apiKey !== previous.apiKey || !settings.talkKey) store.setSecret('talkKey', apiKey);
   store.save();
   return { ok: true };
 }
@@ -265,6 +266,7 @@ function askInPanel(text) {
 // look: one screenshot of the screen the pet is on, taken only when the look button is pressed, sent with
 // the question to the model you picked and nowhere else, and not kept
 async function look(text) {
+  current?.abort();
   const cfg = config();
   if (!PROVIDERS[cfg.provider]?.vision) {
     const name = PROVIDERS[cfg.provider]?.label || cfg.provider;
@@ -278,27 +280,34 @@ async function look(text) {
           ? 'Looking needs a real model that can see. Tap demo up top and pick OpenUI Cloud or Gemini (both free).'
           : `${name} can't see pictures. Pick OpenUI Cloud or Gemini (both free) in the model settings to use look.`,
     });
-    act({ say: "I can't see from here", secs: 3, anim: 'cry' });
+    act({ say: "i can't see from here", secs: 3, anim: 'cry' });
     return;
   }
   act({ say: 'let me look...', secs: 2, anim: 'sit' });
   // tuck the panel away for the shot, then bring it back
+  const capture = new AbortController();
+  current = capture;
   const wasOpen = alive(panel) && panel.isVisible();
   if (wasOpen) panel.hide();
   let image = null;
   try {
     await new Promise((r) => setTimeout(r, 180));
+    if (current !== capture || capture.signal.aborted) return;
     const display = screen.getDisplayMatching(petWindow().getBounds());
     const k = Math.min(1, 1600 / display.size.width);
     const sources = await desktopCapturer.getSources({
       types: ['screen'],
       thumbnailSize: { width: Math.round(display.size.width * k), height: Math.round(display.size.height * k) },
     });
-    const src = sources.find((x) => String(x.display_id) === String(display.id)) || sources[0];
+    const src =
+      sources.find((x) => String(x.display_id) === String(display.id)) ||
+      (screen.getAllDisplays().length === 1 && sources.length === 1 ? sources[0] : null);
     if (src && !src.thumbnail.isEmpty()) image = `data:image/jpeg;base64,${src.thumbnail.toJPEG(72).toString('base64')}`;
   } catch {
     image = null;
   }
+  if (current !== capture || capture.signal.aborted || !alive(panel)) return;
+  current = null;
   if (wasOpen) showPanel();
   if (!image) {
     toPanel('talk-update', {
@@ -449,7 +458,8 @@ async function ask(text, image = null) {
 }
 
 function friendlyError(e, cfg) {
-  const m = String(e.message || e);
+  const raw = String(e.message || e);
+  const m = cfg.apiKey ? raw.split(cfg.apiKey).join('***') : raw;
   if (/401|403/.test(m)) return `The ${PROVIDERS[cfg.provider].label} key was refused. Check it in settings (the model button).`;
   if (/404/.test(m)) return `Model "${cfg.model}" wasn't found. Check the model name in settings.`;
   if (/ECONNREFUSED|fetch failed/.test(m) && cfg.provider === 'ollama')
@@ -479,7 +489,7 @@ function init() {
       hotkey: hotkey ? hotkey.replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl') : 'double click me',
     };
   });
-  ipcMain.handle('talk-save-config', (_e, c) => saveConfig(c || {}));
+  ipcMain.handle('talk-save-config', (e, c) => (fromWindow(e, panel) ? saveConfig(c) : { ok: false }));
   // timers pinned at the top of the panel, kept so they come back after a restart
   ipcMain.on('pet-head', (e, y) => {
     if (e.sender !== petWindow()?.webContents || !Number.isFinite(y)) return;
@@ -495,11 +505,12 @@ function init() {
     store.settings.talkPinned = clean;
     store.save();
   });
-  ipcMain.on('talk-ask', (_e, text) => {
+  ipcMain.on('talk-ask', (e, text) => {
+    if (!fromWindow(e, panel)) return;
     if (typeof text === 'string' && text.trim()) ask(text.trim().slice(0, 3500)); // a clip is up to 3000 plus the ask
   });
   ipcMain.on('talk-look', (e, text) => {
-    if (!fromWindow(e, panel) || typeof text !== 'string') return;
+    if (!fromWindow(e, panel) || !panel.isVisible() || typeof text !== 'string') return;
     look(text.trim().slice(0, 500) || 'What am I looking at? Help me with it.');
   });
   ipcMain.on('talk-stop', () => current?.abort());
@@ -512,25 +523,21 @@ function init() {
       .slice(0, 3000); // a promise in newer Electron
   });
   ipcMain.handle('talk-test', async (e, c) => {
-    if (!fromWindow(e, panel) || !c || !PROVIDERS[c.provider]) return { ok: false, error: 'Pick a provider.' };
-    if (c.provider === 'demo') return { ok: true, ms: 0 };
-    const d = PROVIDERS[c.provider];
-    const key =
-      String(c.apiKey || '').trim() || (c.provider === settings.talkProvider && !d.noKey ? store.getSecret('talkKey') : '');
+    if (!fromWindow(e, panel)) return { ok: false };
+    const cfg = resolveInput(c);
+    if (cfg.error) return { ok: false, error: cfg.error };
+    if (cfg.provider === 'demo') return { ok: true, ms: 0 };
     const started = Date.now();
     try {
       await streamChat({
-        provider: c.provider,
-        baseUrl: String(c.baseUrl || d.baseUrl),
-        model: String(c.model || d.model),
-        apiKey: key,
+        ...cfg,
         messages: [{ role: 'user', content: 'Reply with: ok' }],
         timeoutMs: 20000,
         onText: () => {},
       });
       return { ok: true, ms: Date.now() - started };
     } catch (err) {
-      return { ok: false, error: friendlyError(err, { provider: c.provider, model: c.model || d.model }) };
+      return { ok: false, error: friendlyError(err, cfg) };
     }
   });
   ipcMain.on('talk-reset', () => {

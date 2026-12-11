@@ -78,6 +78,8 @@ function matcher(apps) {
   return fn;
 }
 
+// Keep the native return types intact. Without PreserveSig the runtime treats the
+// handle and character count as HRESULTs, so a real foreground window reads as empty.
 // Windows watcher: uses Reflection.Emit (no Add-Type / csc.exe compile, no temp files, no PowerShell module load),
 // writes pure UTF-8 directly to stdout (avoids SetConsoleOutputCP error under windowsHide), and exits on parent exit, broken pipe or wall clock deadline.
 function buildWinScript({ parentPid = 0, maxSecs = 1530, pollMs = POLL_MS } = {}) {
@@ -90,8 +92,10 @@ function buildWinScript({ parentPid = 0, maxSecs = 1530, pollMs = POLL_MS } = {}
     '$w.AutoFlush = $true',
     "$ab = [AppDomain]::CurrentDomain.DefineDynamicAssembly([Reflection.AssemblyName]::new('PixpawFgAsm'), [Reflection.Emit.AssemblyBuilderAccess]::Run)",
     "$tb = $ab.DefineDynamicModule('PixpawFgMod').DefineType('PixpawFg', 'Public,Abstract,Sealed')",
-    "[void]$tb.DefinePInvokeMethod('GetForegroundWindow', 'user32.dll', 'Public,Static,PinvokeImpl', [Reflection.CallingConventions]::Standard, [IntPtr], [Type[]]@(), [Runtime.InteropServices.CallingConvention]::Winapi, [Runtime.InteropServices.CharSet]::Unicode)",
-    "[void]$tb.DefinePInvokeMethod('GetWindowTextW', 'user32.dll', 'Public,Static,PinvokeImpl', [Reflection.CallingConventions]::Standard, [int], [Type[]]@([IntPtr], [Text.StringBuilder], [int]), [Runtime.InteropServices.CallingConvention]::Winapi, [Runtime.InteropServices.CharSet]::Unicode)",
+    "$getWindow = $tb.DefinePInvokeMethod('GetForegroundWindow', 'user32.dll', 'Public,Static,PinvokeImpl', [Reflection.CallingConventions]::Standard, [IntPtr], [Type[]]@(), [Runtime.InteropServices.CallingConvention]::Winapi, [Runtime.InteropServices.CharSet]::Unicode)",
+    "$getText = $tb.DefinePInvokeMethod('GetWindowTextW', 'user32.dll', 'Public,Static,PinvokeImpl', [Reflection.CallingConventions]::Standard, [int], [Type[]]@([IntPtr], [Text.StringBuilder], [int]), [Runtime.InteropServices.CallingConvention]::Winapi, [Runtime.InteropServices.CharSet]::Unicode)",
+    '$getWindow.SetImplementationFlags([Reflection.MethodImplAttributes]::PreserveSig)',
+    '$getText.SetImplementationFlags([Reflection.MethodImplAttributes]::PreserveSig)',
     '$fg = $tb.CreateType()',
     '$sb = [Text.StringBuilder]::new(512)',
     `$deadline = [DateTime]::UtcNow.AddSeconds(${max})`,
