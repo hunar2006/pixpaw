@@ -441,4 +441,15 @@ function init(h) {
 const knockNow = () => knockToy();
 const count = () => toys.size;
 
-module.exports = { init, spawn, remove, knockNow, count, step, fromToy, restore };
+function guardEnded(id) {
+  for (const t of toys.values()) {
+    if (t.win.isDestroyed()) continue;
+    for (const s of Object.values(t.data.states || {})) {
+      if (s?.id !== id) continue;
+      Object.assign(s, { id: null, stopped: true });
+      t.win.webContents.send('guard-ended', id);
+    }
+  }
+}
+
+module.exports = { guardEnded, init, spawn, remove, knockNow, count, step, fromToy, restore };

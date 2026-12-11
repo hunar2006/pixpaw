@@ -19,6 +19,7 @@ let info = null,
 const setTail = (px) => document.documentElement.style.setProperty('--tail', `${px}px`);
 setTail(Number(new URLSearchParams(location.search).get('tail')) || 190);
 talk.on('talk-tail', setTail);
+talk.on('guard-ended', (id) => TalkView.guardEnded(states, id, draw));
 // pop in from the pet every time the panel opens
 talk.on('talk-shown', (opts) => {
   if (opts?.settings) {
@@ -98,7 +99,7 @@ function clearPendingEffects() {
   }
 }
 
-let focus = null;
+let focusGuard = null;
 function runEffects(v) {
   let notes = 0,
     reminders = 0;
@@ -123,7 +124,7 @@ function runEffects(v) {
     announced.add(fx.key);
     if (fx.kind === 'wear') later(600, () => talk.pet({ kind: 'wear', item: fx.item }));
     else if (fx.kind === 'sticky' && ++notes <= 2) later(1500, () => talk.sticky(fx.text, fx.color));
-    else if (fx.kind === 'guard') focus ??= fx;
+    else if (fx.kind === 'guard') focusGuard ??= fx;
     else if (fx.kind === 'reminder' && ++reminders <= 2) {
       const s = getState(fx.key, { id: null, cancelled: false });
       later(1500, async () => {
@@ -141,7 +142,7 @@ function resetAnswer() {
   clearPendingEffects();
   pinRunningTimers();
   states = new Map();
-  focus = null;
+  focusGuard = null;
   seen = new Set();
   announced = new Set();
   spoke = false;
@@ -313,7 +314,7 @@ function onEvent(ev) {
     const s = states.get(ev.key);
     if (!s) return;
     if (!final && !s.running) return; // wait for the timer's final length, and any guard
-    TalkView.changeTimer(states, ev, talk, focus, draw);
+    TalkView.changeTimer(states, ev, talk, focusGuard, draw);
     talk.pet({ kind: 'clock', key: ev.key, endsAt: s.running ? s.endsAt : null, label: s.label });
     draw();
   } else if (ev.kind === 'wear') {
@@ -347,7 +348,7 @@ function onEvent(ev) {
 function pinRunningTimers() {
   for (const [key, s] of states)
     if (s.running) {
-      const guard = states.get(focus?.key);
+      const guard = states.get(focusGuard?.key);
       const p = { label: s.label || 'Timer', endsAt: s.endsAt, total: s.total, guard: guard?.timerKey === key ? guard : null };
       pinned.push(p);
       talk.pet({ kind: 'clock', key, endsAt: null });
@@ -457,7 +458,7 @@ function keysIn(node, out = new Set()) {
 $('drop-btn').onclick = () => {
   const items = [];
   // Do not transfer a pending guard id to a second window.
-  if (states.get(focus?.key)?.starting) return;
+  if (states.get(focusGuard?.key)?.starting) return;
   for (const node of lastRoot?.props?.children || []) {
     if (items.length === 4) break; // main accepts four; leave other running timers for pinRunningTimers()
     if (!node || !DROPPABLE.includes(node.typeName) || node.partial) continue;

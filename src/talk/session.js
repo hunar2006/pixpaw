@@ -627,7 +627,7 @@ function init() {
     if (!settings.talkDropTold) {
       settings.talkDropTold = true;
       store.save();
-      setTimeout(() => act({ say: "I'll knock off the finished ones", secs: 4, anim: 'smile' }), 2600);
+      act({ say: 'try nap here or knock!', secs: 2 });
     }
   });
   ipcMain.on('talk-sticky', (_e, text, color) => {
@@ -637,6 +637,10 @@ function init() {
   ipcMain.on('talk-cancel-reminder', (_e, id) => desk.cancelReminder(String(id)));
   guard.init({
     act,
+    onStop: (id) => {
+      toPanel('guard-ended', id);
+      toys.guardEnded(id);
+    },
     notify: (text) =>
       Notification.isSupported() && new Notification({ title: `${petName()} caught you!`, body: text, silent: true }).show(),
   });

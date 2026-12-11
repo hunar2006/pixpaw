@@ -384,7 +384,15 @@
       if (guard) startFocus(states, bridge, ev.key, guard, redraw);
     }
   }
-  const api = { view, actionSteps, effects, petLines, fmt, str, withGuard, changeTimer, pauseFocus };
+  function guardEnded(states, id, redraw) {
+    for (const s of states.values()) {
+      if (s.id !== id) continue;
+      s.id = null;
+      s.stopped = true;
+      redraw();
+    }
+  }
+  const api = { guardEnded, view, actionSteps, effects, petLines, fmt, str, withGuard, changeTimer, pauseFocus };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TalkView = api;
 })(typeof window !== 'undefined' ? window : globalThis);

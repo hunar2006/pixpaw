@@ -2,7 +2,7 @@
 // and turns mouse drags into pick up and throw.
 const id = new URLSearchParams(location.search).get('id');
 const box = document.getElementById('toy');
-let focus = null,
+let focusGuard = null,
   root = null,
   states = new Map();
 
@@ -24,7 +24,7 @@ function build(v) {
 
 function draw() {
   const v = TalkView.view(root, getState);
-  focus = TalkView.effects(v).find((f) => f.kind === 'guard');
+  focusGuard = TalkView.effects(v).find((f) => f.kind === 'guard');
   box.replaceChildren(...(v ? [build(v)] : []));
   document.getElementById('knock').classList.toggle('ready', !busy());
   const r = document.getElementById('card').getBoundingClientRect();
@@ -48,7 +48,7 @@ function onEvent(ev) {
     s.done[ev.i] = !s.done[ev.i];
     if (!was && Array.from({ length: ev.count }, (_, i) => s.done[i]).every(Boolean)) toy.pet({ kind: 'checklist-done' });
   } else if (ev.kind === 'timer') {
-    TalkView.changeTimer(states, ev, toy, focus, draw);
+    TalkView.changeTimer(states, ev, toy, focusGuard, draw);
   } else if (ev.kind === 'wear') {
     toy.pet({ kind: 'wear', item: ev.item });
   } else if (ev.kind === 'stop-guard' || ev.kind === 'cancel-reminder') {
@@ -115,6 +115,7 @@ document.getElementById('nap').onclick = () => toy.visit(id, 'nap');
 document.getElementById('knock').onclick = () => toy.visit(id, 'knock');
 document.getElementById('x').onclick = () => toy.close(id);
 
+toy.onGuardEnd((id) => TalkView.guardEnded(states, id, draw));
 toy.get(id).then((d) => {
   if (!d) return;
   root = d.root;
