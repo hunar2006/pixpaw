@@ -65,7 +65,7 @@ async function newPetFromPhoto() {
   worker.once('message', (m) => {
     if (m.ok) {
       setPet(id);
-      say('ta-da!');
+      say('tada!');
     } else fail(m.error);
   });
   worker.once('error', (e) => fail(e.message));

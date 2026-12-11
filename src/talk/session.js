@@ -64,7 +64,12 @@ function petName() {
   }
 }
 
-const petLine = (text, mood) => ({ say: short(String(text || '')), secs: 4, anim: MOOD_ANIM[mood] || 'smile', sound: 'smile' });
+const petLine = (text, mood) => ({
+  say: short(String(text || '').toLowerCase()),
+  secs: 4,
+  anim: MOOD_ANIM[mood] || 'smile',
+  sound: 'smile',
+});
 
 // the first Pet(...) in a parsed tree
 function findPet(node) {
@@ -430,7 +435,7 @@ async function ask(text, image = null) {
     // final: desktop effects (hats, notes, reminders) may run now
     toPanel('talk-update', { id, root: out.result.root, meta: out.result.meta, source: out.source, done: true, final: true });
     if (!out.result.root) {
-      act({ say: 'hmm, I got confused', secs: 3, anim: 'cry' });
+      act({ say: 'hmm, i got confused', secs: 3, anim: 'cry' });
       return;
     }
     // a screenshot is sent once; later turns only remember that there was one
@@ -439,7 +444,7 @@ async function ask(text, image = null) {
       { role: 'assistant', content: out.source },
     );
     if (history.length > 8) history = history.slice(-8);
-    if (!findPet(out.result.root)) act({ say: 'ta-da!', secs: 2.5, anim: 'smile', sound: 'smile' });
+    if (!findPet(out.result.root)) act({ say: 'tada!', secs: 2.5, anim: 'smile', sound: 'smile' });
   } catch (e) {
     if (current !== controller) return;
     if (controller.signal.aborted || e.name === 'AbortError') {
@@ -532,7 +537,12 @@ function init() {
     try {
       await streamChat({
         ...cfg,
-        messages: [{ role: 'user', content: 'Reply with: ok' }],
+        messages: PROVIDERS[cfg.provider].cloud
+          ? [
+              { role: 'system', content: systemPrompt({ petName: petName(), cloud: true }) },
+              { role: 'user', content: 'Say hello with just one Pet in a Stack.' },
+            ]
+          : [{ role: 'user', content: 'Reply with ok' }],
         timeoutMs: 20000,
         onText: () => {},
       });
@@ -572,7 +582,7 @@ function init() {
       act(
         a.item === 'none'
           ? { wear: 'none', say: 'hat off!', secs: 2 }
-          : { wear: a.item, anim: 'smile', say: 'how do I look?', secs: 3, sound: 'smile' },
+          : { wear: a.item, anim: 'smile', say: 'how do i look?', secs: 3, sound: 'smile' },
       );
     } else if (a.kind === 'drawhat' && Array.isArray(a.rows)) {
       // only palette letters, at most 10 x 12
@@ -581,7 +591,7 @@ function init() {
           .slice(0, 12)
           .replace(/[^WKROYGLBPN.]/g, '.'),
       );
-      act({ wearGrid: rows, ...(a.done ? { anim: 'smile', say: 'how do I look?', secs: 3, sound: 'smile' } : {}) });
+      act({ wearGrid: rows, ...(a.done ? { anim: 'smile', say: 'how do i look?', secs: 3, sound: 'smile' } : {}) });
     } else if (a.kind === 'clock' && typeof a.key === 'string') {
       if (Number.isFinite(a.endsAt) && a.endsAt > Date.now())
         clocks.set(a.key, { endsAt: a.endsAt, label: String(a.label || '').slice(0, 30) });

@@ -264,7 +264,7 @@ talk.on('talk-update', (u) => {
     else statusEl.textContent = '';
   } else {
     statusEl.className = '';
-    statusEl.textContent = u.root ? '' : 'hmm, I got lost. ask me another way?';
+    statusEl.textContent = u.root ? '' : 'hmm, i got lost. ask me another way?';
   }
   $('send').textContent = u.final || u.error ? 'ask' : 'stop';
 });

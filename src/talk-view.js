@@ -75,7 +75,7 @@
         return h(
           'div',
           base(`petline mood-${str(p.mood) || 'happy'}`),
-          [t('span', 'paw', ''), t('span', 'petline-text', p.text)],
+          [t('span', 'paw', ''), t('span', 'petline-text', str(p.text).toLowerCase())],
           {
             ...extra,
             fx: { kind: 'line', text: str(p.text), mood: str(p.mood) || 'happy', done: !node.partial },
