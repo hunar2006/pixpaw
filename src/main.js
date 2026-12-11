@@ -8,6 +8,7 @@ const { settings, publicSettings } = store;
 const { petsDir, loadPet, slug, claimId, importPack, exportPack } = require('./pets');
 const { createPetWindow, petWindow, say } = require('./windows');
 const menu = require('./menu');
+const home = require('./home-window');
 const aiJobs = require('./ai-jobs');
 const talk = require('./talk/session');
 
@@ -22,6 +23,7 @@ function update(patch) {
   store.save();
   petWindow().webContents.send('settings', publicSettings());
   menu.refreshTray();
+  home.push();
 }
 
 function setPet(id) {
@@ -68,10 +70,12 @@ async function newPetFromPhoto() {
   worker.once('error', (e) => fail(e.message));
 }
 
-menu.init({
+const actions = {
   newPetFromPhoto,
   newAiPet: aiJobs.newAiPet,
   talk: () => talk.openPanel(),
+  talkSettings: () => talk.openPanel({ settings: true }),
+  openHome: () => home.open(),
   update,
   setPet,
   setHidden,
@@ -80,7 +84,9 @@ menu.init({
     if (id) setPet(id);
   },
   exportPack: () => exportPack(settings.pet),
-});
+};
+menu.init(actions);
+home.init(actions);
 aiJobs.init({ update, setPet, setHidden });
 
 // ---------- pet window ----------
@@ -103,6 +109,7 @@ ipcMain.on('resize', (_e, w, h) => {
 });
 ipcMain.on('ignore', (_e, v) => petWindow().setIgnoreMouseEvents(!!v, { forward: true }));
 ipcMain.on('menu', () => menu.popup(petWindow()));
+ipcMain.on('home-open', () => home.open());
 
 app.whenReady().then(() => {
   if (process.platform === 'darwin') app.dock?.hide();

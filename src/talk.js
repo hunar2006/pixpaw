@@ -8,6 +8,7 @@ const answerEl = $('answer'),
   q = $('q');
 
 let info = null,
+  wantSettings = false, // opened from the home panel's "change model" before init came back
   latest = 0, // id of the answer being shown
   lastRoot = null,
   states = new Map(), // widget state by component key, for the current answer
@@ -19,7 +20,11 @@ const setTail = (px) => document.documentElement.style.setProperty('--tail', `${
 setTail(Number(new URLSearchParams(location.search).get('tail')) || 190);
 talk.on('talk-tail', setTail);
 // pop in from the pet every time the panel opens
-talk.on('talk-shown', () => {
+talk.on('talk-shown', (opts) => {
+  if (opts?.settings) {
+    if (info) showSettings(true);
+    else wantSettings = true;
+  }
   const b = $('bubble');
   b.classList.remove('pop');
   void b.offsetWidth; // restart the animation
@@ -489,7 +494,10 @@ talk.init().then((i) => {
   q.title = `Open me any time with ${i.hotkey}`;
   if (i.config.provider === 'demo') statusEl.textContent = 'Demo mode: canned answers. Tap * to connect a real model.';
   if (!lastRoot) starters();
-  q.focus();
+  if (wantSettings) {
+    wantSettings = false;
+    showSettings(true);
+  } else q.focus();
 });
 
 // clip: whatever you copied (an email, a recipe, a syllabus, notes) becomes cards you can use

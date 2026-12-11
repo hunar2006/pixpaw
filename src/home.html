@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    />
+    <title>Pixpaw</title>
+    <link rel="stylesheet" href="talk.css" />
+    <link rel="stylesheet" href="home.css" />
+  </head>
+  <body>
+    <div id="bubble" class="pop home">
+      <header id="head">
+        <span id="title">Pixpaw</span>
+        <span class="spacer"></span>
+        <button id="close-btn" class="icon" title="Close (Esc)">x</button>
+      </header>
+      <main id="body" class="stack">
+        <section class="card">
+          <div class="card-title">Your pet</div>
+          <div id="pets" class="pets"></div>
+          <div class="btns">
+            <button class="btn" data-do="aiPet">new AI pet</button>
+            <button class="btn secondary" data-do="quickPet">quick pet from photo</button>
+          </div>
+          <div class="btns">
+            <button class="btn secondary small" data-do="import">import pack</button>
+            <button class="btn secondary small" data-do="export">export this pet</button>
+            <button class="btn secondary small" data-do="folder">pets folder</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-title">How it behaves</div>
+          <div class="setting">
+            <span>Size</span>
+            <div class="seg" id="size">
+              <button data-v="2">S</button><button data-v="3">M</button><button data-v="4">L</button>
+            </div>
+          </div>
+          <label class="setting"><span>Roam around the screen</span><input type="checkbox" id="roam" /></label>
+          <label class="setting"><span>Sounds</span><input type="checkbox" id="sound" /></label>
+          <label class="setting" id="login-row"
+            ><span id="login-label">Start with Windows</span><input type="checkbox" id="login"
+          /></label>
+          <div class="btns" id="shortcut-row">
+            <button class="btn secondary small" data-do="shortcuts">add to Desktop and Start menu</button>
+          </div>
+        </section>
+
+        <section class="card tone-info">
+          <div class="card-title">AI</div>
+          <div class="setting">
+            <span>Talk model <b id="talk-model"></b></span>
+            <button class="btn secondary small" data-do="talkSettings">change</button>
+          </div>
+          <div class="setting">
+            <span>Draw new pets with</span>
+            <div class="seg" id="ai-backend">
+              <button data-v="cloudflare">Cloudflare</button><button data-v="local">my GPU</button>
+            </div>
+          </div>
+          <div class="btns">
+            <button class="btn secondary small" data-do="cfKey">Cloudflare key</button>
+          </div>
+        </section>
+      </main>
+      <footer id="foot">
+        <button class="btn" data-do="talk">ask me anything</button>
+        <span class="spacer"></span>
+        <button class="btn secondary" data-do="hide">hide pet</button>
+        <button class="btn secondary" data-do="quit">quit</button>
+      </footer>
+    </div>
+    <script src="home.js"></script>
+  </body>
+</html>

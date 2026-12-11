@@ -10,7 +10,7 @@ Free and open source (MIT). Quick pets are made entirely on your computer. AI pe
 - Clicks pass through everywhere except the pet itself
 - Small, medium and large sizes. Roam or stay still. Hide it from the tray
 - Pet packs: export your pet as a folder, share it, import other people's pets
-- Comes with 14 ready made pets: Mango, Pepper, Snowball and Smokey the cats, Kenji the shiba, Honey the golden retriever, Noodle the dachshund, Frost the polar bear cub, Pebble the sea otter, Maple the red panda, Clover the bunny, Nugget the hamster, Bubbles the axolotl and Chill the capybara (right click → Pets to switch)
+- Comes with 14 ready made pets: Mango, Pepper, Snowball and Smokey the cats, Kenji the shiba, Honey the golden retriever, Noodle the dachshund, Frost the polar bear cub, Pebble the sea otter, Maple the red panda, Clover the bunny, Nugget the hamster, Bubbles the axolotl and Chill the capybara (right click → Pets and settings… to switch)
 
 ![The 14 pets](docs/pets.png)
 
@@ -31,7 +31,7 @@ npm install
 npm start
 ```
 
-The kitten appears above your taskbar. Right click it (or the tray icon) for everything else.
+The kitten appears above your taskbar. Right click it (or the tray icon) for a short menu; **Pets and settings…** opens a small panel with every pet, size, roaming, sounds and the AI settings.
 
 ## Ask your pet (it answers with UI)
 
@@ -64,9 +64,9 @@ Keys are stored encrypted with your OS keychain, and only your question goes to 
 
 No Python and no GPU needed.
 
-1. Right click the pet, then **AI settings → Set up Cloudflare key…**
+1. Right click the pet, then **Pets and settings… → Cloudflare key**
 2. Follow the 3 steps in that window (free account, copy the Account ID, create a Workers AI token) and paste them in
-3. Right click, then **New AI pet from photo…**: choose a photo, say what animal it is, optionally describe it ("black cat, yellow green eyes, purple collar with a star tag"), and pick a quality
+3. In **Pets and settings…**, press **new AI pet**: choose a photo, say what animal it is, optionally describe it ("black cat, yellow green eyes, purple collar with a star tag"), and pick a quality
 4. Pick your favorite of the base drawings, then wait a few minutes
 
 | Quality            | What it does                                                                                                | Free pets a day |
@@ -90,7 +90,7 @@ One time setup on Windows, from the pixpaw folder (installs Python packages into
 powershell -ExecutionPolicy Bypass -File ai\setup-gpu.ps1
 ```
 
-Then right click, **AI settings → Draw with my NVIDIA GPU**, and use **New AI pet from photo…** as usual. Needs Python 3.10 to 3.13 and a recent NVIDIA driver. On Mac or Linux, install PyTorch with CUDA and then `pip install -r ai/requirements.txt` into a `.venv` in the pixpaw folder.
+Then in **Pets and settings…** set **Draw new pets with** to **my GPU**, and press **new AI pet** as usual. Needs Python 3.10 to 3.13 and a recent NVIDIA driver. On Mac or Linux, install PyTorch with CUDA and then `pip install -r ai/requirements.txt` into a `.venv` in the pixpaw folder.
 
 | Card                                                | How it runs                                                                                                      |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -108,7 +108,7 @@ You can also run the pipeline directly:
 
 ### Quick pet (no AI, offline)
 
-Right click, then **Quick pet from photo (no AI)…**
+In **Pets and settings…**, press **quick pet from photo**
 
 For the best cutout, install rembg (`pip install "rembg[cpu]"`). Pixpaw uses it automatically when it's installed, still on your machine. Without it, Pixpaw cuts the pet out with a border flood fill, which works well on plain backgrounds. A PNG that already has a transparent background always works.
 
@@ -116,7 +116,7 @@ From a terminal: `npm run make-pet -- photo.jpg Biscuit`
 
 ### Saving and sharing pets
 
-Every pet you make stays in the **Pets** menu. They live in the app's data folder (right click, then **Open pets folder**). **Export this pet…** saves one as a folder you can back up or send to a friend, who adds it with **Import pet pack…**
+Every pet you make shows up in **Pets and settings…**. They live in the app's data folder (**pets folder** in that panel). **export this pet** saves one as a folder you can back up or send to a friend, who adds it with **import pack**
 
 ## Pet pack format
 
@@ -182,7 +182,8 @@ The same pipeline exists in JavaScript (`src/ai.js`, used by the app with Cloudf
 | --------------------------------------------- | -------------------------------------------------------------------- |
 | `src/main.js`                                 | Starts the app and wires the pet window's messages                   |
 | `src/windows.js`                              | The pet, setup and new pet windows                                   |
-| `src/menu.js`                                 | The right click menu and the tray                                    |
+| `src/menu.js`                                 | The short right click menu and the tray                              |
+| `src/home-window.js`, `src/home.*`            | Pets and settings panel                                              |
 | `src/pets.js`, `src/pack.js`                  | Listing, importing and exporting pets, and checking pet packs        |
 | `src/settings.js`                             | Settings file and the encrypted Cloudflare token                     |
 | `src/ai-jobs.js`                              | Runs AI pets in a worker (Cloudflare) or a Python process (your GPU) |

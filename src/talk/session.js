@@ -116,7 +116,8 @@ function placement() {
 
 // the panel is built once, hidden, a moment after start, so the first open is instant
 let panelReady = false,
-  showWhenReady = false;
+  showWhenReady = false,
+  pendingOpts = {};
 function buildPanel() {
   if (panel && !panel.isDestroyed()) return;
   const at = placement();
@@ -152,7 +153,7 @@ function buildPanel() {
   panel.loadFile(path.join(__dirname, '..', 'talk.html'), { query: { tail: String(at.tail) } });
   panel.once('ready-to-show', () => {
     panelReady = true;
-    if (showWhenReady) showPanel();
+    if (showWhenReady) showPanel(pendingOpts);
   });
   panel.on('closed', () => {
     current?.abort();
@@ -161,21 +162,22 @@ function buildPanel() {
   });
 }
 
-function showPanel() {
+function showPanel(opts = {}) {
   showWhenReady = false;
   const at = placement();
   panel.setBounds({ x: at.x, y: at.y, width: PANEL_W, height: at.h });
   panel.webContents.send('talk-tail', at.tail);
-  panel.webContents.send('talk-shown'); // the page plays its pop-in
+  panel.webContents.send('talk-shown', opts); // the page plays its pop-in (and opens settings if asked)
   panel.show();
   panel.focus();
   panel.webContents.focus(); // Windows: make sure typing lands in the box after a global hotkey
   setTimeout(() => panel && !panel.isDestroyed() && !panel.isFocused() && panel.focus(), 200); // electron#2867
 }
 
-function openPanel() {
+function openPanel(opts = {}) {
   buildPanel();
-  if (panelReady) showPanel();
+  pendingOpts = opts;
+  if (panelReady) showPanel(opts);
   else showWhenReady = true;
   act({ hold: true, say: 'yes?', secs: 2, anim: 'wave' });
   warmUp();
