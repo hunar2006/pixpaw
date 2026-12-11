@@ -252,6 +252,7 @@ function setPet(p) {
     img.onload = () => {
       pet = p.manifest;
       sheet = img;
+      measureHead();
       layout();
       resolve();
     };
@@ -269,6 +270,7 @@ function layout() {
   W = Math.max(size, 140);
   H = size + BUBBLE_H;
   c.style.left = (W - size) / 2 + 'px';
+  bubbleAt = -1;
   api.resize(W, H);
   if (area) {
     clampX();
@@ -497,6 +499,44 @@ function tick(dt) {
   }
 }
 
+// the speech bubble sits just above the pet's head (or its hat), not at the top of the window
+let headTop = 0, // first opaque row of the idle frame, in sheet pixels
+  bubbleAt = -1;
+function measureHead() {
+  const a = pet.animations.idle || Object.values(pet.animations)[0];
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = pet.cell;
+  const cx = cv.getContext('2d');
+  cx.drawImage(sheet, 0, a.row * pet.cell, pet.cell, pet.cell, 0, 0, pet.cell, pet.cell);
+  const d = cx.getImageData(0, 0, pet.cell, pet.cell).data;
+  headTop = 0;
+  outer: for (; headTop < pet.cell; headTop++)
+    for (let x = 0; x < pet.cell; x++) if (d[(headTop * pet.cell + x) * 4 + 3] > 0) break outer;
+  bubbleAt = -1;
+}
+let headSent = -1;
+function placeBubble() {
+  const cell = pet.cell,
+    k = parseFloat(c.style.width) / cell,
+    canvasTop = H - parseFloat(c.style.height);
+  // the Talk panel lines its tail up with the standing pet's head, which doesn't bob
+  const stand = Math.round(canvasTop + headTop * k);
+  if (stand !== headSent) {
+    headSent = stand;
+    api.head(stand);
+  }
+  // the bubble rides on whatever is on top right now: ears, a hat, a crouch
+  const d = ctx.getImageData(0, 0, cell, cell).data;
+  let top = 0;
+  outer: for (; top < cell; top++) for (let x = 0; x < cell; x++) if (d[(top * cell + x) * 4 + 3] > 0) break outer;
+  if (top >= cell) top = headTop;
+  const at = Math.round(canvasTop + top * k);
+  if (at === bubbleAt) return;
+  bubbleAt = at;
+  bubble.style.top = 'auto';
+  bubble.style.bottom = `${Math.max(0, Math.min(H - 30, H - at + 6))}px`;
+}
+
 function draw(dt) {
   const a = pet.animations[anim] || pet.animations.idle;
   animT += dt;
@@ -513,6 +553,7 @@ function draw(dt) {
   ctx.drawImage(sheet, f * cell, a.row * cell, cell, cell, 0, 0, cell, cell);
   ctx.restore();
   if (hat) drawHat(cell);
+  placeBubble();
 }
 
 function say(text, secs = 1.6) {

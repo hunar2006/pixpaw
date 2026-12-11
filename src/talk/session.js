@@ -103,14 +103,17 @@ function saveConfig({ provider, baseUrl, model, apiKey }) {
 
 // ---------- the panel ----------
 
+let petHead = 0;
 function placement() {
   const pb = petWindow().getBounds();
   const wa = screen.getDisplayMatching(pb).workArea;
   const cx = pb.x + pb.width / 2;
   const x = Math.round(Math.min(Math.max(cx - PANEL_W / 2, wa.x + 4), wa.x + wa.width - PANEL_W - 4));
   // short screens (a 1080p laptop at 150%) get a shorter panel, so it never covers the pet
-  const h = Math.round(Math.min(PANEL_H, Math.max(320, pb.y - wa.y + 4)));
-  const y = Math.round(Math.max(wa.y + 4, pb.y - h + 8));
+  // the panel's tail ends just above the pet's speech bubble, which sits on its head (head: px from the window top)
+  const bottom = pb.y + Math.max(8, petHead - 24);
+  const h = Math.round(Math.min(PANEL_H, Math.max(320, bottom - wa.y - 4)));
+  const y = Math.round(Math.max(wa.y + 4, bottom - h));
   return { x, y, h, tail: Math.round(Math.min(Math.max(cx - x, 30), PANEL_W - 30)) };
 }
 
@@ -346,6 +349,11 @@ function init() {
   });
   ipcMain.handle('talk-save-config', (_e, c) => saveConfig(c || {}));
   // timers pinned at the top of the panel, kept so they come back after a restart
+  ipcMain.on('pet-head', (e, y) => {
+    if (e.sender !== petWindow()?.webContents || !Number.isFinite(y)) return;
+    petHead = Math.max(0, Math.min(400, y));
+    petMoved();
+  });
   ipcMain.on('talk-pinned', (e, list) => {
     if (!fromWindow(e, panel) || !Array.isArray(list)) return;
     const clean = list

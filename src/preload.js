@@ -10,5 +10,6 @@ contextBridge.exposeInMainWorld('api', {
   menu: () => ipcRenderer.send('menu'),
   talk: () => ipcRenderer.send('talk-toggle'),
   arrived: (trip) => ipcRenderer.send('pet-arrived', trip),
+  head: (y) => ipcRenderer.send('pet-head', y),
   on: (channel, fn) => ipcRenderer.on(channel, (_e, v) => fn(v)),
 });
