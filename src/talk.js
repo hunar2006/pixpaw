@@ -185,7 +185,8 @@ function starterList(now = new Date()) {
   const h = now.getHours();
   const list = ['Put a tiny frog on your head', 'Help me focus'];
   if (h >= 5 && h < 12) list.push('Plan my day');
-  else if (h < 17) list.push("I'm tired");
+  else if (h < 16) list.push("I'm tired");
+  else if (h < 20) list.push('What should I cook for dinner?');
   else if (h < 23) list.push('Help me wind down');
   else list.push("I can't sleep");
   list.push('Remind me to drink water');
