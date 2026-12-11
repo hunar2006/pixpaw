@@ -627,22 +627,42 @@ document.addEventListener('mouseleave', () => {
   if (!drag) setIgnore(true);
 });
 
-c.addEventListener('pointerdown', (e) => {
+// where the pointer is on the desktop. On Windows a mouse drag asks main, which knows the real point across
+// monitors with different scaling (the page's screenX/Y can be off there and the pet would jump)
+const nativeCursor = api.platform === 'win32';
+async function pointerAt(e) {
+  if (nativeCursor && e.pointerType === 'mouse') {
+    try {
+      return await api.cursor();
+    } catch {
+      /* fall back to the page's numbers */
+    }
+  }
+  return { x: e.screenX, y: e.screenY };
+}
+
+c.addEventListener('pointerdown', async (e) => {
   if (e.button !== 0) return;
   c.setPointerCapture(e.pointerId);
-  drag = { ox: e.screenX - x, oy: e.screenY - y, sx: e.screenX, sy: e.screenY, moved: false };
+  const d = { ox: 0, oy: 0, sx: 0, sy: 0, moved: false, ready: false };
+  drag = d;
+  const p = await pointerAt(e);
+  Object.assign(d, { ox: p.x - x, oy: p.y - y, sx: p.x, sy: p.y, ready: true });
 });
 
-c.addEventListener('pointermove', (e) => {
+c.addEventListener('pointermove', async (e) => {
   if (!drag) return;
-  if (!drag.moved && Math.abs(e.screenX - drag.sx) + Math.abs(e.screenY - drag.sy) > 4) {
-    drag.moved = true;
+  const d = drag;
+  const p = await pointerAt(e);
+  if (drag !== d || !d.ready) return; // let go while we were asking, or the press isn't placed yet
+  if (!d.moved && Math.abs(p.x - d.sx) + Math.abs(p.y - d.sy) > 4) {
+    d.moved = true;
     setState('drag');
     sound('pick');
   }
-  if (drag.moved) {
-    x = e.screenX - drag.ox;
-    y = e.screenY - drag.oy;
+  if (d.moved) {
+    x = p.x - d.ox;
+    y = p.y - d.oy;
   }
 });
 

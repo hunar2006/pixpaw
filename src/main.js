@@ -99,6 +99,7 @@ ipcMain.handle('init', () => ({
   workArea: screen.getPrimaryDisplay().workArea,
 }));
 ipcMain.handle('idle', () => powerMonitor.getSystemIdleTime());
+ipcMain.handle('cursor', () => screen.getCursorScreenPoint());
 ipcMain.handle('work-area', (_e, x, y) => screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea);
 ipcMain.on('move', (_e, x, y) => {
   // setBounds with the same size: setPosition slowly changes the window size at 125%+ scaling
