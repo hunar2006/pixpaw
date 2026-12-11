@@ -20,7 +20,7 @@ const { resolveConfig } = require('./config');
 const { finishAnswer } = require('./answer');
 const store = require('../settings');
 const { settings } = store;
-const { petWindow, fromWindow } = require('../windows');
+const { petWindow, fromWindow, petAct } = require('../windows');
 const { loadPet } = require('../pets');
 const desk = require('./desk');
 const toys = require('./toys');
@@ -54,10 +54,7 @@ const short = (s, n = 28) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…'
 const alive = (w) => !!w && !w.isDestroyed();
 
 // { say, secs, anim, sound, hold } to the pet window
-function act(a) {
-  const win = petWindow();
-  if (win && !win.isDestroyed()) win.webContents.send('act', a);
-}
+const act = (a) => petAct(a);
 
 function petName() {
   try {

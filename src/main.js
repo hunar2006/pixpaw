@@ -97,8 +97,11 @@ ipcMain.handle('init', () => ({
   pet: loadPet(settings.pet),
   settings: publicSettings(),
   workArea: screen.getPrimaryDisplay().workArea,
+  hat: settings.hat || null,
+  hatGrid: settings.hatGrid || null,
 }));
 ipcMain.handle('idle', () => powerMonitor.getSystemIdleTime());
+ipcMain.handle('cursor', () => screen.getCursorScreenPoint());
 ipcMain.handle('work-area', (_e, x, y) => screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea);
 ipcMain.on('move', (_e, x, y) => {
   // setBounds with the same size: setPosition slowly changes the window size at 125%+ scaling

@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { settings } = require('./settings');
 const { petsDir, listPets } = require('./pets');
-const { fromWindow, openSetup, petWindow } = require('./windows');
+const { fromWindow, openSetup, petWindow, petAct } = require('./windows');
 
 let win, actions;
 
@@ -170,6 +170,14 @@ function init(a) {
       case 'login':
         if (process.platform !== 'linux') setStartAtLogin(!!arg);
         break;
+      case 'hat':
+        if (['party', 'crown', 'santa', 'wizard', 'bow', 'flower', 'none'].includes(arg))
+          petAct(
+            arg === 'none'
+              ? { wear: 'none', say: 'hat off!', secs: 2 }
+              : { wear: arg, anim: 'smile', say: 'how do I look?', secs: 2.5, sound: 'smile' },
+          );
+        return;
       case 'hide':
         win.close();
         setHidden(true);

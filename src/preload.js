@@ -11,5 +11,8 @@ contextBridge.exposeInMainWorld('api', {
   talk: () => ipcRenderer.send('talk-toggle'),
   arrived: (trip) => ipcRenderer.send('pet-arrived', trip),
   head: (y) => ipcRenderer.send('pet-head', y),
+  // Windows with mixed scale monitors: the page's screenX/Y can be off; main knows where the cursor really is
+  cursor: () => ipcRenderer.invoke('cursor'),
+  platform: process.platform,
   on: (channel, fn) => ipcRenderer.on(channel, (_e, v) => fn(v)),
 });

@@ -1,7 +1,8 @@
 // The app's windows: the transparent pet window, the Cloudflare key window and the New AI pet window.
 const { BrowserWindow, shell } = require('electron');
 const path = require('path');
-const { settings } = require('./settings');
+const store = require('./settings');
+const { settings } = store;
 
 let win, setupWin, newPetWin;
 
@@ -37,6 +38,22 @@ function createPetWindow() {
 }
 
 const petWindow = () => win;
+
+// tell the pet to do something ({ say, anim, wear, wearGrid, ... }); a hat it puts on is remembered across restarts
+const HAT_NAMES = ['party', 'crown', 'santa', 'wizard', 'bow', 'flower'];
+function petAct(a) {
+  if (!win || win.isDestroyed() || !a) return;
+  if ('wear' in a) {
+    settings.hat = HAT_NAMES.includes(a.wear) ? a.wear : null;
+    settings.hatGrid = null;
+    store.save();
+  } else if (Array.isArray(a.wearGrid) && a.wearGrid.some((r) => /[^.]/.test(r))) {
+    settings.hat = 'custom';
+    settings.hatGrid = a.wearGrid.slice(0, 10).map((r) => String(r).slice(0, 12));
+    if (a.say) store.save(); // drawn hats stream in row by row; save once the last row is in
+  }
+  win.webContents.send('act', a);
+}
 const fromWindow = (e, w) => !!w && !w.isDestroyed() && e.sender === w.webContents && e.senderFrame === w.webContents.mainFrame;
 
 // speech bubble over the pet: a string, or { text, secs }
@@ -83,4 +100,14 @@ function openNewPet() {
 const newPetWindow = () => (newPetWin && !newPetWin.isDestroyed() ? newPetWin : null);
 const toNewPet = (channel, v) => newPetWindow()?.webContents.send(`np-${channel}`, v);
 
-module.exports = { createPetWindow, petWindow, fromWindow, say, openSetup, openNewPet, newPetWindow, toNewPet };
+module.exports = {
+  petAct,
+  createPetWindow,
+  petWindow,
+  fromWindow,
+  say,
+  openSetup,
+  openNewPet,
+  newPetWindow,
+  toNewPet,
+};
