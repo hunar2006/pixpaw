@@ -1,22 +1,21 @@
 # Pixpaw
 
-Turn one photo of your cat, dog, hamster or yourself into a pixel art pet that lives on your desktop. It walks along the taskbar, naps when you're away, and reacts when you poke it.
+A pixel art pet that lives on your desktop, and the chat you ask things is the pet itself. Ask it to plan your day and it answers with a checklist you can tick. Ask it to help you focus and you get a real timer, and it yells at you if you open YouTube. Drop its answers onto your desktop and it hops on them, naps on them, and knocks the finished ones off the screen.
 
-Free and open source (MIT). Quick pets are made entirely on your computer. AI pets are drawn by a model you choose to run: your own free Cloudflare account, a free Colab GPU, or your own GPU.
+![Pixpaw recorded running: a santa hat, a sticky note, cards dropped on the taskbar, the cat knocking one off and napping on another](docs/talk.gif)
 
-- 10 animations: walks, sits, plays, and naps after 5 minutes without mouse or keyboard input
-- Click it for a wave, a smile or a cry. Drag it around and drop it to watch it fall
-- Speech bubbles, little chirp sounds (can be muted), and a low battery warning
-- Clicks pass through everywhere except the pet itself
-- Small, medium and large sizes. Roam or stay still. Hide it from the tray
-- Pet packs: export your pet as a folder, share it, import other people's pets
-- Comes with 14 ready made pets: Mango, Pepper, Snowball and Smokey the cats, Kenji the shiba, Honey the golden retriever, Noodle the dachshund, Frost the polar bear cub, Pebble the sea otter, Maple the red panda, Clover the bunny, Nugget the hamster, Bubbles the axolotl and Chill the capybara (right click → Pets and settings… to switch)
+Free and open source (MIT). Answers are written in [OpenUI Lang](https://openui.com) by the model you pick (Nebius, OpenAI, OpenRouter, Ollama, any OpenAI compatible URL), or by a built in demo mode that needs no key.
+
+- **Ask it anything** (Ctrl+Shift+Space or double click the pet): it answers with timers, checklists, tables, choices, sticky notes and reminders instead of a wall of text, and acts each answer out
+- **Real desktop effects**: sticky notes become windows, reminders become notifications, hats get drawn onto its head, a focus guard watches for distractions while your timer runs
+- **Cards that leave the chat**: drop an answer onto the desktop as little physical cards that stack, fall and survive restarts
+- 14 ready made pets: Mango, Pepper, Snowball and Smokey the cats, Kenji the shiba, Honey the golden retriever, Noodle the dachshund, Frost the polar bear cub, Pebble the sea otter, Maple the red panda, Clover the bunny, Nugget the hamster, Bubbles the axolotl and Chill the capybara
+- Walks along the taskbar, naps when you're away, waves, cries, gets picked up and falls. Clicks pass through everywhere except the pet
+- Make your own pet from a photo (on your computer, or drawn by AI), and share pets as packs
 
 ![The 14 pets](docs/pets.png)
 
-- **Ask it anything** and it answers with a little interface instead of a wall of text: timers, checklists, choices, tables. Built on [OpenUI](https://openui.com)
-
-![screenshot](docs/screenshot.png)
+<img src="docs/screenshot.png" alt="Ask Mango: it's almost Christmas, and it answers with a countdown, a checklist and a santa hat on its head" width="420" />
 
 ## Install
 
@@ -35,17 +34,15 @@ Mango the cat appears above your taskbar and says hi. Right click it (or the tra
 
 ## Ask your pet (it answers with UI)
 
-Press **Ctrl+Shift+Space** (Cmd+Shift+Space on Mac), double click the pet, or right click → **Ask me anything…**. A panel pops up next to your pet. Ask "plan my day" and you get a checklist you can tick. Ask "help me focus" and you get a real timer. Say you're tired and it gives you a breathing timer and a few choices. Ask it to remind you of something and it comes back later, or to note something and it pins a real sticky note on your desktop. Tell it it's almost Christmas and it puts on a santa hat, or ask it to wear a tiny frog and it draws one, pixel by pixel, right onto its head. Ask for help focusing and it stands guard: open YouTube or X during the timer and it jumps up and yells at you until you switch back (it only reads the title of the window in front, once a second, and only while the guard is on).
+Press **Ctrl+Shift+Space** (Cmd+Shift+Space on Mac), double click the pet, or right click → **Ask me anything…**. A panel pops up next to your pet. Ask "plan my day" and you get a checklist you can tick. Ask "help me focus" and you get a real timer. Say you're tired and it gives you a breathing timer and a few choices. Ask it to remind you of something and it comes back later, or to note something and it pins a real sticky note on your desktop. Tell it it's almost Christmas and it puts on a santa hat, or ask it to wear a tiny frog and it draws one, pixel by pixel, right onto its head. Ask for help focusing and it stands guard: press start on the timer, then open YouTube or X and it jumps up and yells at you until you switch back (it only reads the title of the window in front, once a second, and only while the guard is on).
 
-Copied a messy email, a recipe or a syllabus? Press **clip** and the pet eats your clipboard and hands back a checklist and a sticky note. Up arrow brings back what you asked before, and **test** in settings checks your key in one click.
+Copied a messy email, a recipe or a syllabus? Press **clip** and the pet eats your clipboard and hands back a checklist. Up arrow brings back what you asked before, and **test** in settings checks your key in one click.
 
-Press **drop** in the panel and the answer's cards fall out onto your taskbar as real little windows. They stack, keep working (a timer keeps ticking), stay where you left them after a restart, and you can pick them up and throw them. And every so often the cat walks over and knocks one off the screen, because it's a cat. It also hops up onto the cards, and when you've been away for a while it naps on one. Pick that card up and it falls off, surprised. The pet acts it out too: it says its line in its speech bubble, cheers when you tick everything off, and does a dance when the timer ends.
-
-![Pixpaw Talk recorded running: a santa hat, a sticky note, cards dropped on the taskbar, the cat knocking one off and napping on another](docs/talk.gif)
+Press **drop** in the panel and the answer's cards fall out onto your taskbar as real little windows. They stack, keep working (a timer keeps ticking), stay where you left them after a restart, and you can pick them up and throw them. And once you've finished a card (timer done, everything ticked), the cat eventually walks over and knocks it off the screen, because it's a cat. It leaves the ones you're still using alone, and a knock button sends it after any card. It also hops up onto the cards, and when you've been away for a while it naps on one. Pick that card up and it falls off, surprised. The pet acts it out too: it says its line in its speech bubble, cheers when you tick everything off, and does a dance when the timer ends.
 
 The model never writes paragraphs. It writes [OpenUI Lang](https://www.openui.com/docs/openui-lang/syntax), a few lines that describe an interface, and Pixpaw draws it in pixel art **while it streams in**. Buttons can ask a follow up (`@ToAssistant`), open a link (`@OpenUrl`), or make the pet move (`@PetDo("play")`). Press `</>` in the panel to see the OpenUI Lang behind each answer.
 
-**Who answers.** Out of the box it runs in demo mode with canned answers, so you can try it with no key. Press `*` in the panel to connect a real model. Any OpenAI compatible endpoint works:
+**Who answers.** Out of the box it runs in demo mode with canned answers, so you can try it with no key. Press **demo** in the panel's header to connect a real model. Any OpenAI compatible endpoint works:
 
 | Provider             | Setup                                                                                 |
 | -------------------- | ------------------------------------------------------------------------------------- |

@@ -95,12 +95,13 @@ function drawHat(cell) {
   };
   // ears poke up above the skull: sit the hat on the first row that's most of the head's width
   const widths = [];
-  for (let y = top; y < Math.min(cell, top + 24); y++) widths.push(widest(y)[1]);
+  // look only at the head (the first dozen rows): further down a walking cat's back is wider than its skull
+  for (let y = top; y < Math.min(cell, top + 12); y++) widths.push(widest(y)[1]);
   const crown =
     top +
     Math.max(
       0,
-      widths.findIndex((n) => n >= Math.max(...widths) * 0.7),
+      widths.findIndex((n) => n >= Math.max(...widths) * 0.5),
     );
   let sum = 0,
     n = 0;
@@ -112,7 +113,7 @@ function drawHat(cell) {
     }
   }
   if (!n) return;
-  const s = Math.max(1, Math.round(Math.max(...widths) / 18)); // scale with the head, not the cell
+  const s = Math.max(1, Math.round(Math.max(...widths) / 13)); // scale with the head, not the cell
   const w = Math.max(...grid.map((r) => r.length)) * s,
     h = grid.length * s;
   const x0 = Math.round(sum / n - w / 2) + (hat === 'bow' || hat === 'flower' ? 4 * s : 0);
