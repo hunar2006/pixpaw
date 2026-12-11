@@ -130,6 +130,83 @@ again = Button("Another one", @ToAssistant("Tell me another joke"), "secondary")
 dance = Button("Do a dance", @PetDo("play"))`;
     },
   },
+  // follow ups from the compare answer's choice
+  {
+    match: /^(typing|drawing|carrying it all day)$/i,
+    text: `root = Stack([pet, card])
+pet = Pet("easy pick!", "proud")
+card = Card([t, row], "Go with the laptop", "good")
+t = Text("For notes and essays a real keyboard wins. Add a cheap tablet later if you draw.")
+row = Row([Stat("Typing", "Great"), Stat("Battery", "8 h")])`,
+  },
+  // follow ups from the workout, recipe and budget answers
+  {
+    match: /workout easier/i,
+    text: `root = Stack([pet, card])
+pet = Pet("gentle mode, got it", "happy")
+card = Card([moves, t], "Easy 10 minutes", "good")
+moves = Checklist(["10 chair squats", "10 wall push ups", "20 second plank on knees", "1 minute of marching in place"])
+t = Timer(10, "Easy workout")`,
+  },
+  {
+    match: /vegetables/i,
+    text: `root = Stack([pet, card])
+pet = Pet("greens, yes!", "excited")
+card = Card([add], "Add to the pasta", "good")
+add = Checklist(["A handful of spinach (wilts in 30 seconds)", "Cherry tomatoes, halved", "Frozen peas in the last 2 min of boiling"])`,
+  },
+  {
+    match: /cut spending|weekly spending/i,
+    text: `root = Stack([pet, card])
+pet = Pet("easy wins first", "proud")
+card = Card([row, tips], "Save about $90", "good")
+row = Row([Stat("Weekly limit", "$85"), Stat("Fun budget", "$35", "per week")])
+tips = Checklist(["Cook twice more each week", "Pause one subscription", "Set a $10 a day fun cap"])`,
+  },
+  {
+    // before focus: "workout" contains "work"
+    match: /workout|exercise|\bgym\b|stretch routine|\babs\b/i,
+    text: `root = Stack([pet, card, btns])
+pet = Pet("let's get moving!", "playful")
+card = Card([moves, t], "15 minute home workout", "good")
+moves = Checklist(["20 squats", "10 push ups (knees are fine)", "30 second plank", "20 lunges", "Repeat once more"], "Two rounds")
+t = Timer(15, "Workout")
+btns = Buttons([easy, cheer])
+easy = Button("Make it easier", @ToAssistant("Make the workout easier"), "secondary")
+cheer = Button("Cheer me on", @PetDo("play"))`,
+  },
+  {
+    match: /recipe|\bcook|dinner|lunch|pasta|hungry|\beat\b/i,
+    text: `root = Stack([pet, card, btns])
+pet = Pet("ooh, pasta night!", "excited")
+card = Card([need, steps, t], "Garlic butter pasta", "info")
+need = Checklist(["200 g spaghetti", "3 cloves garlic", "2 tbsp butter", "Parmesan", "Salt and pepper"], "You need")
+steps = List(["Boil salted water, cook the pasta", "Melt butter, fry the garlic 1 min", "Toss pasta in, add a splash of pasta water", "Top with parmesan and pepper"], true)
+t = Timer(10, "Pasta")
+btns = Buttons([veg, chef])
+veg = Button("Add some veggies", @ToAssistant("Add vegetables to this recipe"), "secondary")
+chef = Button("Cheer the chef", @PetDo("play"))`,
+  },
+  {
+    match: /budget|money|\bspen[dt]|\bsav(e|ing)\b|\bbroke\b/i,
+    text: `root = Stack([pet, card, btns])
+pet = Pet("money check!", "curious")
+card = Card([row, table, goal], "This month", "info")
+row = Row([Stat("Left", "$340", "of $1,200"), Stat("Days to go", "19")])
+table = Table(["Spent on", "So far", "Plan"], [["Food", "$410", "$450"], ["Fun", "$220", "$150"], ["Transport", "$90", "$120"], ["Other", "$140", "$180"]])
+goal = Progress("Savings goal", 62)
+btns = Buttons([cut, why])
+cut = Button("Where can I cut?", @ToAssistant("Where can I cut spending this month?"), "secondary")
+why = Button("Make a weekly limit", @ToAssistant("Make me a weekly spending limit"), "secondary")`,
+  },
+  {
+    match: /\bvs\b|versus|compare|which (one|should)|or should i/i,
+    text: `root = Stack([pet, card, pick])
+pet = Pet("let's weigh it up", "curious")
+card = Card([table], "Laptop vs tablet for class", "info")
+table = Table(["", "Laptop", "Tablet"], [["Typing notes", "Great", "Okay"], ["Drawing", "Okay", "Great"], ["Battery", "8 h", "11 h"], ["Weight", "1.4 kg", "0.5 kg"]])
+pick = Choice("What matters most?", ["Typing", "Drawing", "Carrying it all day"])`,
+  },
   {
     match: /focus|study|pomodoro|work|exam|final/i,
     text: `root = Stack([pet, card, btns])

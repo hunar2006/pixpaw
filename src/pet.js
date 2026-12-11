@@ -396,9 +396,17 @@ function tick(dt) {
     vy = 0;
     setState('fall');
   } else if (state === 'sleep' && idleSecs < 2 && performance.now() > napUntil) {
-    setState('idle', 2);
-    say('*yawn*');
+    // back after a long break (lunch, a meeting): a proper hello instead of a yawn
+    const long = performance.now() - sleptAt > 20 * 60000;
+    setState(long ? 'react' : 'idle', 2);
+    if (long && pet.animations.wave) {
+      play('wave');
+      say('welcome back!', 2.5);
+      sound('wave');
+    } else say('*yawn*');
   }
+  if (state === 'sleep' && !sleptAt) sleptAt = performance.now();
+  else if (state !== 'sleep') sleptAt = 0;
 
   timer -= dt;
   switch (state) {
@@ -564,7 +572,8 @@ function placeBubble(frameKey) {
   bubble.style.bottom = `${Math.max(0, Math.min(H - 30, H - at + 6))}px`;
 }
 
-let lastDrawn = '';
+let lastDrawn = '',
+  sleptAt = 0;
 function draw(dt) {
   const a = pet.animations[anim] || pet.animations.idle;
   animT += dt;

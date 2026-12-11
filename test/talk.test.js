@@ -291,3 +291,9 @@ test('named arguments and numbers in quotes are fixed locally, strings and objec
   assert.strictEqual(btn.props.variant, 'secondary');
   assert.match(fixArgs(src), /\{id: 4, note: "a:b"\}/);
 });
+
+test('OpenUI Cloud marker lines are dropped from the stream', () => {
+  const src = ']]>openui:meta {"a":1}\nroot = Stack([pet])\n]]>openui:usage {}\npet = Pet("hi")\n]>openui:done';
+  assert.strictEqual(cleanOpenUI(src), 'root = Stack([pet])\npet = Pet("hi")\n');
+  assert.deepStrictEqual(parse(cleanOpenUI(src)).meta.errors, []);
+});

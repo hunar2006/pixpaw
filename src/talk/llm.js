@@ -36,7 +36,8 @@ const PROVIDERS = {
 // Models wrap code in fences or think out loud first; keep only the OpenUI Lang. Safe on partial text:
 // an unclosed <think> hides everything after it, and a half typed fence line is dropped.
 function cleanOpenUI(text) {
-  let t = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '');
+  // OpenUI Cloud puts ]]>openui:... marker lines in its stream; they aren't part of the program
+  let t = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/^\]{1,2}>openui:.*$\n?/gm, '');
   // inside a fence: keep only what's in it (chatter after the closing fence is dropped)
   const fenced = t.match(/```[^\n]*\n([\s\S]*?)(?:\n```|$)/);
   if (fenced) t = fenced[1].replace(/(^|\n)`{1,3}[^\n]*$/, '$1');

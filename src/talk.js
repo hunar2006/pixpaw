@@ -173,13 +173,18 @@ function icon(name) {
   return canvas;
 }
 function starterList(now = new Date()) {
+  const h = now.getHours();
+  const extra =
+    h >= 16 && h < 20
+      ? ['star', 'what should i cook for dinner?', 'turn a recipe into steps']
+      : h >= 20 || h < 5
+        ? ['star', 'help me wind down', 'a quiet bedtime routine']
+        : ['star', 'tell me a joke', 'i’ve been practicing'];
   return [
     ['list', 'make a tiny break checklist', 'drop it onto your desktop and let me nap on it'],
     ['frog', 'put a tiny frog on your head', 'watch me draw a hat, pixel by pixel'],
     ['clock', 'help me focus', 'start a timer and i’ll guard your focus'],
-    now.getMonth() === 11 && now.getDate() <= 25
-      ? ['gift', 'it’s almost christmas!', 'count down with me']
-      : ['star', 'tell me a joke', 'i’ve been practicing'],
+    now.getMonth() === 11 && now.getDate() <= 25 ? ['gift', 'it’s almost christmas!', 'count down with me'] : extra,
   ];
 }
 function updateHead() {
