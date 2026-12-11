@@ -44,6 +44,69 @@ function cleanOpenUI(text) {
   return (start > 0 ? t.slice(start) : t).replace(/^\s+/, '');
 }
 
+// Models forget the root, or define a part (often the buttons) and never put it in the tree, and the
+// parser then silently drops it. On the finished answer: give a missing root a Stack of the loose parts,
+// and add loose parts to the end of a one line root Stack (a loose Pet goes first). Returns the source as
+// is when nothing is loose.
+function fixRoot(src) {
+  const lines = src.split('\n');
+  const defs = [];
+  for (const line of lines) {
+    const m = line.match(/^\s*([a-zA-Z_]\w*)\s*=\s*(.*)$/);
+    if (m) defs.push({ name: m[1], rhs: m[2].replace(/"(?:[^"\\]|\\.)*"/g, '""') });
+  }
+  if (!defs.length) return src;
+  const used = new Set();
+  for (const d of defs) for (const w of d.rhs.match(/\b[a-zA-Z_]\w*\b/g) || []) used.add(w);
+  const loose = defs.filter((d) => d.name !== 'root' && !used.has(d.name)).map((d) => d.name);
+  if (!loose.length) return src;
+  const petFirst = (names) => {
+    const pets = names.filter((n) => /=\s*Pet\(/.test(lines.find((l) => l.trim().startsWith(n + ' ')) || ''));
+    return [...pets, ...names.filter((n) => !pets.includes(n))];
+  };
+  const rootAt = lines.findIndex((l) => /^\s*root\s*=/.test(l));
+  if (rootAt < 0) return [`root = Stack([${petFirst(loose).join(', ')}])`, ...lines].join('\n');
+  const m = lines[rootAt].match(/^(\s*root\s*=\s*Stack\(\[)(.*)(\]\)\s*)$/);
+  if (!m) return src;
+  const have = m[2].trim() ? m[2].split(',').map((x) => x.trim()) : [];
+  const add = petFirst(loose);
+  const pets = add.filter((n) => /=\s*Pet\(/.test(lines.find((l) => l.trim().startsWith(n + ' ')) || ''));
+  const kids = [...pets, ...have, ...add.filter((n) => !pets.includes(n))];
+  lines[rootAt] = `${m[1]}${kids.join(', ')}${m[3]}`;
+  return lines.join('\n');
+}
+
+// Another common slip: named arguments, Pet(text: "hi", mood: "happy"). Arguments are positional and
+// models keep the signature order, so dropping the names is usually exactly right. Strings and { } objects
+// (the context of @ToAssistant) are left alone. Numbers written as strings, Timer("25"), become numbers.
+function fixArgs(src) {
+  let out = '',
+    depth = 0;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === '"') {
+      const m = src.slice(i).match(/^"(?:[^"\\]|\\.)*"?/);
+      out += m[0];
+      i += m[0].length - 1;
+      continue;
+    }
+    if (ch === '{') depth++;
+    if (ch === '}') depth = Math.max(0, depth - 1);
+    if (!depth && (ch === '(' || ch === ',')) {
+      const m = src.slice(i + 1).match(/^(\s*)[a-zA-Z_]\w*\s*:(?!:)\s*/);
+      if (m) {
+        out += ch + m[1];
+        i += m[0].length;
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out
+    .replace(/\b(Timer|Reminder)\(\s*"(\d+(?:\.\d+)?)"/g, '$1($2')
+    .replace(/\b(Progress\("(?:[^"\\]|\\.)*",\s*)"(\d+(?:\.\d+)?)%?"/g, '$1$2');
+}
+
 // Split an SSE byte stream into the text deltas of a chat completion. Returns the leftover partial line.
 function readSSE(buffer, onDelta) {
   const lines = buffer.split('\n');
@@ -140,4 +203,12 @@ function repairNote(source, result) {
   ].join('\n');
 }
 
-module.exports = { PROVIDERS, cleanOpenUI, readSSE, streamChat, repairNote };
+module.exports = {
+  fixRoot,
+  fixArgs,
+  PROVIDERS,
+  cleanOpenUI,
+  readSSE,
+  streamChat,
+  repairNote,
+};

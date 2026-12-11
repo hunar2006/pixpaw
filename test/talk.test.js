@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { createParser, createStreamingParser } = require('@openuidev/lang-core');
 const { library, systemPrompt, EXAMPLE } = require('../src/talk/library');
-const { cleanOpenUI, readSSE, repairNote } = require('../src/talk/llm');
+const { cleanOpenUI, readSSE, repairNote, fixRoot, fixArgs } = require('../src/talk/llm');
 const { ANSWERS, FALLBACK, pickAnswer, demoAnswer } = require('../src/talk/demo');
 const { view, actionSteps, petLines, effects, fmt } = require('../src/talk-view');
 
@@ -240,4 +240,54 @@ test('clip in demo mode turns copied text into steps, skipping greetings and sig
   assert.deepStrictEqual(r.meta.errors, []);
   const items = byClass(view(r.root, stateStore()), 'check-item').map((b) => b.kids[1].text);
   assert.deepStrictEqual(items, ['Review the deck by Friday.', 'Book the room.', 'send invoices']);
+});
+
+test('a forgotten root or loose parts get patched locally, and sloppy answers still draw', () => {
+  // no root at all: the loose parts become the answer, the Pet first
+  const noRoot = parse(fixRoot('c = Card([Text("a")], "Plan")\npet = Pet("hi!")'));
+  assert.deepStrictEqual(noRoot.meta.errors, []);
+  assert.strictEqual(noRoot.root.props.children[0].typeName, 'Pet');
+  // buttons defined but never put in the tree
+  const fixed = fixRoot('root = Stack([pet])\npet = Pet("yo")\nbtns = Buttons([b])\nb = Button("more")');
+  assert.match(fixed.split('\n')[0], /root = Stack\(\[pet, btns\]\)/);
+  assert.deepStrictEqual(parse(fixed).meta.orphaned, []);
+  // a name inside a string doesn't count as a use
+  assert.match(fixRoot('root = Stack([t])\nt = Text("see note")\nnote = Sticky("x")'), /Stack\(\[t, note\]\)/);
+  // nothing loose: untouched
+  const ok = 'root = Stack([pet])\npet = Pet("hi")';
+  assert.strictEqual(fixRoot(ok), ok);
+  // mistakes real models make never throw in the view
+  for (const src of [
+    'root = Stack([pet])\npet = Pet(text: "hi", mood: "happy")',
+    'root = Card([Text("hello")], "Hi")',
+    'root = Stack([c])\nc = Checklist([{text: "a"}, "b"])',
+    'root = Stack([t])\nt = Timer("25", "Focus")',
+    'root = Stack([t])\nt = Table(["a", "b"], [["1"], ["2", "3", "4"]])',
+    'root = Stack([b])\nb = Buttons([[Button("a")]])',
+    'root = Stack([h])\nh = DrawHat(["RRRRRRRRRRRRRRRRRRRR", 5, null])',
+    'root = Stack([p])\np = Progress("x", 500)',
+    'root = Stack([i])\ni = Image("https://example.com/x.png")',
+    'root = Stack([])',
+  ]) {
+    const r = parse(src);
+    assert.doesNotThrow(() => view(r.root, stateStore()), src);
+  }
+});
+
+test('named arguments and numbers in quotes are fixed locally, strings and objects untouched', () => {
+  const src = [
+    'root = Stack([pet, t, b])',
+    'pet = Pet(text: "focus: go!", mood: "happy")',
+    't = Timer(minutes: "25", label: "Deep work")',
+    'b = Button("More", @ToAssistant("more", {id: 4, note: "a:b"}), variant: "secondary")',
+  ].join('\n');
+  const before = parse(src);
+  assert.ok(before.meta.errors.length > 0);
+  const after = parse(fixArgs(src));
+  assert.deepStrictEqual(after.meta.errors, []);
+  const [pet, timer, btn] = after.root.props.children;
+  assert.strictEqual(pet.props.text, 'focus: go!');
+  assert.strictEqual(timer.props.minutes, 25);
+  assert.strictEqual(btn.props.variant, 'secondary');
+  assert.match(fixArgs(src), /\{id: 4, note: "a:b"\}/);
 });

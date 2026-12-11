@@ -2,9 +2,9 @@
 // Main process side: the panel window, the model stream, the streaming OpenUI parser, and the pet's reactions.
 const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Notification, clipboard } = require('electron');
 const path = require('path');
-const { createStreamingParser } = require('@openuidev/lang-core');
+const { createStreamingParser, createParser } = require('@openuidev/lang-core');
 const { library, systemPrompt, HATS } = require('./library');
-const { PROVIDERS, cleanOpenUI, streamChat, repairNote } = require('./llm');
+const { PROVIDERS, cleanOpenUI, streamChat, repairNote, fixRoot, fixArgs } = require('./llm');
 const store = require('../settings');
 const { settings } = store;
 const { petWindow, fromWindow } = require('../windows');
@@ -257,7 +257,18 @@ async function ask(text) {
       pending = null;
     const send = (done) => {
       lastSent = Date.now();
-      const r = parser.set(source, done);
+      let r = parser.set(source, done);
+      if (done) {
+        // a forgotten root, or parts left out of the tree: patch it locally instead of a second model call
+        const fixed = fixRoot(r.meta.errors.length ? fixArgs(source) : source);
+        if (fixed !== source) {
+          const r2 = createParser(schema, 'Stack').parse(fixed);
+          if (r2.root && r2.meta.errors.length <= r.meta.errors.length) {
+            source = fixed;
+            r = r2;
+          }
+        }
+      }
       toPanel('talk-update', { id, root: r.root, meta: r.meta, source, done });
       return r;
     };
