@@ -566,7 +566,8 @@ function showSettings(on) {
   $('gear-btn').classList.toggle('on', on);
   updateHead();
   if (on) {
-    $('provider').value = info.config.provider;
+    // coming from demo mode, start on the free option that judges and new users most likely want
+    $('provider').value = info.config.provider === 'demo' ? 'openui' : info.config.provider;
     fillSettings();
   } else q.focus();
 }
