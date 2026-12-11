@@ -593,6 +593,15 @@ function init() {
     petBounds: () => (alive(petWindow()) && petWindow().isVisible() ? petWindow().getBounds() : null),
     panelOpen: () => !!(panel && !panel.isDestroyed() && panel.isVisible()),
     ask: askInPanel,
+    stopGuard: (id) => guard.stop(id),
+    timers(id, states) {
+      const prefix = id + ':';
+      for (const key of clocks.keys()) if (key.startsWith(prefix)) clocks.delete(key);
+      for (const [key, s] of Object.entries(states || {})) {
+        if (s?.running && Number.isFinite(s.endsAt)) clocks.set(prefix + key, { endsAt: s.endsAt, label: s.label });
+      }
+      showClock();
+    },
   });
   ipcMain.on('talk-drop', (e, items) => {
     if (!fromWindow(e, panel) || !panel.isVisible() || !Array.isArray(items)) return;
@@ -631,10 +640,13 @@ function init() {
     notify: (text) =>
       Notification.isSupported() && new Notification({ title: `${petName()} caught you!`, body: text, silent: true }).show(),
   });
-  ipcMain.handle('talk-guard', (_e, apps, minutes, warning) =>
-    guard.start({ apps: Array.isArray(apps) ? apps.map(String) : [], minutes, warning: String(warning || '') }),
-  );
-  ipcMain.on('talk-guard-stop', (_e, id) => guard.stop(String(id)));
+  ipcMain.handle('talk-guard', (e, apps, minutes, warning) => {
+    if (!fromWindow(e, panel) && !toys.fromToy(e)) return null;
+    return guard.start({ apps: Array.isArray(apps) ? apps.map(String) : [], minutes, warning: String(warning || '') });
+  });
+  ipcMain.on('talk-guard-stop', (e, id) => {
+    if ((fromWindow(e, panel) || toys.fromToy(e)) && typeof id === 'string' && id) guard.stop(id);
+  });
 
   setTimeout(buildPanel, 1500);
   setTimeout(() => toys.restore(), 2000);

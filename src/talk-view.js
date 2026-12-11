@@ -23,7 +23,7 @@
     P: '#ff7eb6',
     N: '#8b5a2b',
   };
-  const lit = (n) => (n && 'v' in n ? n.v : undefined);
+  const lit = (n) => (n && typeof n === 'object' && 'v' in n ? n.v : undefined);
 
   // Button actions arrive as AST: @ToAssistant("..."), @OpenUrl("..."), @PetDo("..."), or Action([...steps])
   function actionSteps(ast, label) {
@@ -137,18 +137,14 @@
       case 'Guard': {
         const apps = arr(p.apps).map(str).filter(Boolean).slice(0, 8);
         const minutes = Math.min(120, Math.max(1, Number(p.minutes) || 25));
-        const s = state(key, { id: null, stopped: false });
+        const s = state(key, { id: null, stopped: false, waiting: true });
         return h(
           'div',
           base(`guard${s.stopped ? ' cancelled' : ''}`),
           [
             t('span', 'eye', ''),
             h('div', 'reminder-body', [
-              t(
-                'div',
-                'reminder-when',
-                s.stopped ? 'guard off' : s.waiting && !s.id ? 'starts with the timer' : `on guard · ${minutes} min`,
-              ),
+              t('div', 'reminder-when', s.stopped ? 'guard off' : !s.id ? 'starts with the timer' : 'on guard'),
               t('div', '', apps.length ? `no ${apps.join(', ')}` : 'no distractions'),
             ]),
             s.stopped ? null : t('button', 'btn secondary', 'off', { ev: { kind: 'stop-guard', key } }),
@@ -328,7 +324,67 @@
   }
   const petLines = (v) => effects(v).filter((e) => e.kind === 'line');
 
-  const api = { view, actionSteps, effects, petLines, fmt, str };
+  // Some models place Guard beside the timer card. Keep them together when it leaves
+  // the panel. Never let a Guard statement alone turn on the window watcher.
+  function withGuard(root) {
+    const list = root?.props?.children;
+    if (root?.typeName !== 'Stack' || !Array.isArray(list)) return root;
+    const guard = list.find((n) => n?.typeName === 'Guard');
+    if (!guard) return root;
+    const target = list.find(
+      (n) => n?.typeName === 'Timer' || (n?.typeName === 'Card' && arr(n.props.children).some((c) => c?.typeName === 'Timer')),
+    );
+    if (!target) return root;
+    const card =
+      target.typeName === 'Card'
+        ? { ...target, props: { ...target.props, children: [...target.props.children, guard] } }
+        : { type: 'element', typeName: 'Card', componentId: target.componentId + '.focus', props: { children: [target, guard] } };
+    return { ...root, props: { ...root.props, children: list.filter((n) => n !== guard).map((n) => (n === target ? card : n)) } };
+  }
+
+  // Both the panel and the dropped window use the same start/pause/finish rules.
+  // A guard only runs after a timer click, never on restore or a model response.
+  function pauseFocus(states, bridge, key) {
+    for (const s of states.values()) {
+      if (s.timerKey !== key) continue;
+      if (s.id) bridge.stopGuard(s.id);
+      s.id = null;
+      s.timerKey = null;
+      s.waiting = !s.stopped;
+    }
+  }
+  async function startFocus(states, bridge, key, fx, redraw) {
+    const timer = states.get(key);
+    const s = states.get(fx?.key);
+    if (!timer?.running || !s || s.stopped || s.id || s.starting) return;
+    const end = timer.endsAt;
+    s.timerKey = key;
+    s.starting = true;
+    const id = await bridge.guard(fx.apps, Math.max(0.01, (end - Date.now()) / 60000), fx.warning);
+    s.starting = false;
+    if (!id) s.stopped = true;
+    else if (s.stopped || !timer.running || timer.endsAt !== end || s.timerKey !== key || !states.has(key)) bridge.stopGuard(id);
+    else {
+      s.id = id;
+      s.waiting = false;
+    }
+    redraw();
+  }
+  function changeTimer(states, ev, bridge, guard, redraw) {
+    const s = states.get(ev.key);
+    if (!s) return;
+    if (ev.op === 'reset' || s.running) {
+      s.left = ev.op === 'reset' ? s.total : Math.max(0, (s.endsAt - Date.now()) / 1000);
+      s.running = false;
+      pauseFocus(states, bridge, ev.key);
+    } else {
+      if (s.left <= 0) s.left = s.total;
+      Object.assign(s, { running: true, endsAt: Date.now() + s.left * 1000 });
+      bridge.pet({ kind: 'move', move: 'wave' });
+      if (guard) startFocus(states, bridge, ev.key, guard, redraw);
+    }
+  }
+  const api = { view, actionSteps, effects, petLines, fmt, str, withGuard, changeTimer, pauseFocus };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TalkView = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -18,6 +18,8 @@ let loop = null,
     ask: () => {},
     platforms: () => {},
     raisePet: () => {},
+    timers: () => {},
+    stopGuard: () => {},
   },
   seq = 0;
 
@@ -89,6 +91,8 @@ function spawn({ root, states, rect }, wa) {
   });
   t.win.on('closed', () => {
     toys.delete(id);
+    hooks.timers(id, null);
+    for (const s of Object.values(t.data.states || {})) if (s?.timerKey && s?.id) hooks.stopGuard(s.id);
     persist();
     startLoop(); // a stationary stack may just have lost its support
   });
@@ -123,8 +127,12 @@ function restore() {
   saved.forEach((it, i) => {
     if (!it || typeof it.root !== 'object') return;
     const states = it.states && typeof it.states === 'object' ? it.states : {};
-    for (const s of Object.values(states))
+    for (const s of Object.values(states)) {
       if (s && s.running && s.endsAt < Date.now()) Object.assign(s, { running: false, left: 0 });
+      // A watcher belongs to one app session. Never restore a stale on duty badge.
+      if (s && typeof s === 'object' && 'stopped' in s)
+        Object.assign(s, { id: null, starting: false, waiting: !s.stopped, timerKey: null });
+    }
     const r = it.rect || {};
     const wa = screen.getDisplayNearestPoint({ x: Math.round(r.x || 0), y: Math.round(r.y || 0) }).workArea;
     setTimeout(() => spawn({ root: it.root, states, rect: r }, wa), i * 80);
@@ -422,6 +430,7 @@ function init(h) {
     const json = JSON.stringify(states);
     if (json.length > 20000) return;
     t.data.states = JSON.parse(json);
+    hooks.timers(id, t.data.states);
     persist();
   });
   ipcMain.on('toy-ask', (e, text) => fromToy(e) && typeof text === 'string' && hooks.ask(text.slice(0, 500)));

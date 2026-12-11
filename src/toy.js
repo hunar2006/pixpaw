@@ -2,7 +2,8 @@
 // and turns mouse drags into pick up and throw.
 const id = new URLSearchParams(location.search).get('id');
 const box = document.getElementById('toy');
-let root = null,
+let focus = null,
+  root = null,
   states = new Map();
 
 const getState = (key, init) => {
@@ -23,6 +24,7 @@ function build(v) {
 
 function draw() {
   const v = TalkView.view(root, getState);
+  focus = TalkView.effects(v).find((f) => f.kind === 'guard');
   box.replaceChildren(...(v ? [build(v)] : []));
   document.getElementById('knock').classList.toggle('ready', !busy());
   const r = document.getElementById('card').getBoundingClientRect();
@@ -46,14 +48,7 @@ function onEvent(ev) {
     s.done[ev.i] = !s.done[ev.i];
     if (!was && Array.from({ length: ev.count }, (_, i) => s.done[i]).every(Boolean)) toy.pet({ kind: 'checklist-done' });
   } else if (ev.kind === 'timer') {
-    const s = states.get(ev.key);
-    if (!s) return;
-    if (ev.op === 'reset') Object.assign(s, { left: s.total, running: false });
-    else if (s.running) Object.assign(s, { left: (s.endsAt - Date.now()) / 1000, running: false });
-    else {
-      if (s.left <= 0) s.left = s.total;
-      Object.assign(s, { running: true, endsAt: Date.now() + s.left * 1000 });
-    }
+    TalkView.changeTimer(states, ev, toy, focus, draw);
   } else if (ev.kind === 'wear') {
     toy.pet({ kind: 'wear', item: ev.item });
   } else if (ev.kind === 'stop-guard' || ev.kind === 'cancel-reminder') {
@@ -86,6 +81,7 @@ setInterval(() => {
     s.left = (s.endsAt - Date.now()) / 1000;
     if (s.left <= 0) {
       Object.assign(s, { left: 0, running: false });
+      TalkView.pauseFocus(states, toy, key);
       toy.pet({ kind: 'timer-done', label: s.label });
       done = true;
       continue;

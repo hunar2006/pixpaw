@@ -67,6 +67,7 @@ function draw() {
   const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 30;
   const v = TalkView.view(lastRoot, getState);
   answerEl.replaceChildren(...(v ? [build(v)] : []));
+  if (!final) for (const b of answerEl.querySelectorAll('.timer button')) b.disabled = true;
   updateHead();
   // follow the answer as it streams, but never scroll your question off the top
   if (atBottom) scroller.scrollTop = Math.min(scroller.scrollHeight, askedEl.offsetTop - scroller.offsetTop - 4);
@@ -97,39 +98,14 @@ function clearPendingEffects() {
   }
 }
 
-// focus guards of the answer on screen: { fx, s }
-let guards = [];
-async function startGuard(g, minutes) {
-  const { fx, s } = g;
-  if (s.stopped || s.id || s.starting) return;
-  s.starting = true;
-  const id = await talk.guard(fx.apps, minutes || fx.minutes, fx.warning);
-  s.starting = false;
-  if (!id) {
-    s.stopped = true; // no way to watch windows on this system
-  } else if (s.stopped) talk.stopGuard(id);
-  else {
-    s.id = id;
-    s.waiting = false;
-  }
-  draw();
-}
-// the timer paused, reset or finished: the guard rests until it starts again
-function pauseGuards() {
-  for (const { s } of guards)
-    if (s.id) {
-      talk.stopGuard(s.id);
-      s.id = null;
-      if (!s.stopped) s.waiting = true;
-    }
-}
+let focus = null;
 function runEffects(v) {
   let notes = 0,
     reminders = 0;
   for (const fx of TalkView.effects(v)) {
     // a drawn hat goes on live, row by row, while it streams (only the pet's look changes, so no need to wait)
     if (fx.kind === 'drawhat') {
-      const sig = fx.key + JSON.stringify(fx.rows);
+      const sig = fx.key + JSON.stringify(fx.rows) + (fx.done && final ? 'done' : '');
       if (fx.rows.length && !announced.has(sig)) {
         announced.add(sig);
         talk.pet({ kind: 'drawhat', rows: fx.rows, done: fx.done && final });
@@ -147,16 +123,8 @@ function runEffects(v) {
     announced.add(fx.key);
     if (fx.kind === 'wear') later(600, () => talk.pet({ kind: 'wear', item: fx.item }));
     else if (fx.kind === 'sticky' && ++notes <= 2) later(1500, () => talk.sticky(fx.text, fx.color));
-    else if (fx.kind === 'guard') {
-      const s = getState(fx.key, { id: null, stopped: false });
-      const g = { fx, s };
-      guards.push(g);
-      // with a timer in the same answer, the guard starts and stops with it (alt tab to put on music first)
-      if ([...states.values()].some((x) => x && 'total' in x)) {
-        s.waiting = true;
-        draw();
-      } else later(1500, () => startGuard(g));
-    } else if (fx.kind === 'reminder' && ++reminders <= 2) {
+    else if (fx.kind === 'guard') focus ??= fx;
+    else if (fx.kind === 'reminder' && ++reminders <= 2) {
       const s = getState(fx.key, { id: null, cancelled: false });
       later(1500, async () => {
         if (s.cancelled) return;
@@ -173,7 +141,7 @@ function resetAnswer() {
   clearPendingEffects();
   pinRunningTimers();
   states = new Map();
-  guards = []; // a running guard keeps watching until its own minutes are up
+  focus = null;
   seen = new Set();
   announced = new Set();
   spoke = false;
@@ -272,7 +240,7 @@ talk.on('talk-update', (u) => {
   }
   if (u.thinking) return thinking();
   final = !!u.final;
-  lastRoot = u.root;
+  lastRoot = final ? TalkView.withGuard(u.root) : u.root;
   showSource(u.source, u.final || u.error ? 'done' : 'drawing');
   draw();
   if (u.error) {
@@ -344,22 +312,9 @@ function onEvent(ev) {
   } else if (ev.kind === 'timer') {
     const s = states.get(ev.key);
     if (!s) return;
-    if (ev.op === 'reset') {
-      Object.assign(s, { left: s.total, running: false });
-      pauseGuards();
-      talk.pet({ kind: 'clock', key: ev.key, endsAt: null });
-    } else if (s.running) {
-      Object.assign(s, { left: (s.endsAt - Date.now()) / 1000, running: false });
-      pauseGuards();
-      talk.pet({ kind: 'clock', key: ev.key, endsAt: null });
-    } else {
-      if (s.left <= 0) s.left = s.total;
-      Object.assign(s, { running: true, endsAt: Date.now() + s.left * 1000 });
-      talk.pet({ kind: 'move', move: 'wave' });
-      talk.pet({ kind: 'clock', key: ev.key, endsAt: s.endsAt, label: s.label });
-      // the guard watches for as long as the timer has left
-      for (const g of guards) startGuard(g, Math.max(1, Math.ceil(s.left / 60)));
-    }
+    if (!final && !s.running) return; // wait for the timer's final length, and any guard
+    TalkView.changeTimer(states, ev, talk, focus, draw);
+    talk.pet({ kind: 'clock', key: ev.key, endsAt: s.running ? s.endsAt : null, label: s.label });
     draw();
   } else if (ev.kind === 'wear') {
     talk.pet({ kind: 'wear', item: ev.item });
@@ -392,7 +347,8 @@ function onEvent(ev) {
 function pinRunningTimers() {
   for (const [key, s] of states)
     if (s.running) {
-      const p = { label: s.label || 'Timer', endsAt: s.endsAt, total: s.total };
+      const guard = states.get(focus?.key);
+      const p = { label: s.label || 'Timer', endsAt: s.endsAt, total: s.total, guard: guard?.timerKey === key ? guard : null };
       pinned.push(p);
       talk.pet({ kind: 'clock', key, endsAt: null });
       talk.pet({ kind: 'clock', key: pinKey(p), endsAt: p.endsAt, label: p.label });
@@ -437,6 +393,10 @@ function drawPinned() {
       x.onclick = () => {
         const [gone] = pinned.splice(i, 1);
         talk.pet({ kind: 'clock', key: pinKey(gone), endsAt: null });
+        if (gone.guard) {
+          gone.guard.stopped = true;
+          if (gone.guard.id) talk.stopGuard(gone.guard.id);
+        }
         savePinned();
         box.replaceChildren(); // force a rebuild
         drawPinned();
@@ -457,7 +417,7 @@ setInterval(() => {
       Object.assign(s, { left: 0, running: false });
       talk.pet({ kind: 'timer-done', label: s.label });
       finished = true;
-      pauseGuards();
+      TalkView.pauseFocus(states, talk, key);
       continue;
     }
     const el = document.querySelector(`[data-timer="${CSS.escape(key)}"]`);
@@ -469,7 +429,10 @@ setInterval(() => {
   if (finished) draw();
   if (pinned.length) {
     const done = pinned.filter((p) => p.endsAt <= Date.now());
-    for (const p of done) talk.pet({ kind: 'timer-done', label: p.label });
+    for (const p of done) {
+      if (p.guard?.id) talk.stopGuard(p.guard.id);
+      talk.pet({ kind: 'timer-done', label: p.label });
+    }
     if (done.length) {
       pinned = pinned.filter((p) => !done.includes(p));
       savePinned();
@@ -493,6 +456,8 @@ function keysIn(node, out = new Set()) {
 }
 $('drop-btn').onclick = () => {
   const items = [];
+  // Do not transfer a pending guard id to a second window.
+  if (states.get(focus?.key)?.starting) return;
   for (const node of lastRoot?.props?.children || []) {
     if (items.length === 4) break; // main accepts four; leave other running timers for pinRunningTimers()
     if (!node || !DROPPABLE.includes(node.typeName) || node.partial) continue;
@@ -500,7 +465,10 @@ $('drop-btn').onclick = () => {
     const r = el?.getBoundingClientRect();
     const keys = keysIn(node);
     const own = [...states].filter(([k]) => keys.has(k));
-    for (const [k] of own) states.delete(k); // the toy runs these now
+    for (const [k, s] of own) {
+      if (s.running) talk.pet({ kind: 'clock', key: k, endsAt: null });
+      states.delete(k); // the toy runs these now
+    }
     items.push({
       root: node,
       states: Object.fromEntries(own),
