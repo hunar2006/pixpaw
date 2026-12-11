@@ -65,9 +65,29 @@ const HATS = {
   flower: ['.P.P.', 'PPYPP', '.PPP.', '..G..', '.GG..'],
 };
 
-function drawHat(cell) {
+// where the hat goes in each animation frame: { x0, y0, s }, worked out once (reading pixels back is slow)
+let hatCache = new Map();
+function drawHat(cell, frameKey) {
   const grid = hat === 'custom' ? customHat : HATS[hat];
   if (!grid) return;
+  let at = hatCache.get(frameKey);
+  if (at === undefined) {
+    at = placeHat(cell, grid);
+    if (hatCache.size > 400) hatCache.clear();
+    hatCache.set(frameKey, at);
+  }
+  if (!at) return;
+  const { x0, y0, s } = at;
+  const each = (fn) => grid.forEach((row, gy) => [...row].forEach((ch, gx) => ch !== '.' && fn(x0 + gx * s, y0 + gy * s, ch)));
+  ctx.fillStyle = '#1e161e';
+  each((x, y) => ctx.fillRect(x - s, y - s, s * 3, s * 3)); // outline
+  each((x, y, ch) => {
+    ctx.fillStyle = HAT_COLORS[ch];
+    ctx.fillRect(x, y, s, s);
+  });
+}
+
+function placeHat(cell, grid) {
   // find the top of the head in this frame: the first opaque row with body below it and no gap (so a floating
   // heart or sparkle above the head doesn't count), then center on the opaque pixels a few rows down
   const img = ctx.getImageData(0, 0, cell, cell).data;
@@ -78,7 +98,7 @@ function drawHat(cell) {
   const run = Math.min(10, Math.floor(cell / 6));
   let top = -1;
   for (let y = 0; y + run < cell && top < 0; y++) if (rowHas.slice(y, y + run).every(Boolean)) top = y;
-  if (top < 0) return;
+  if (top < 0) return null;
   // the widest unbroken run of pixels in a row is the head; an upright tail beside it is a separate, thinner run
   const widest = (y) => {
     let best = [0, 0],
@@ -112,19 +132,13 @@ function drawHat(cell) {
       n++;
     }
   }
-  if (!n) return;
+  if (!n) return null;
   const s = Math.max(1, Math.round(Math.max(...widths) / 13)); // scale with the head, not the cell
   const w = Math.max(...grid.map((r) => r.length)) * s,
     h = grid.length * s;
   const x0 = Math.round(sum / n - w / 2) + (hat === 'bow' || hat === 'flower' ? 4 * s : 0);
   const y0 = Math.max(0, crown - h + s) + s * (hat === 'bow' || hat === 'flower' ? 3 : 1);
-  const each = (fn) => grid.forEach((row, gy) => [...row].forEach((ch, gx) => ch !== '.' && fn(x0 + gx * s, y0 + gy * s, ch)));
-  ctx.fillStyle = '#1e161e';
-  each((x, y) => ctx.fillRect(x - s, y - s, s * 3, s * 3)); // outline
-  each((x, y, ch) => {
-    ctx.fillStyle = HAT_COLORS[ch];
-    ctx.fillRect(x, y, s, s);
-  });
+  return { x0, y0, s };
 }
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -559,8 +573,9 @@ function draw(dt) {
   }
   ctx.drawImage(sheet, f * cell, a.row * cell, cell, cell, 0, 0, cell, cell);
   ctx.restore();
-  if (hat) drawHat(cell);
-  placeBubble(`${anim}:${f}:${hat === 'custom' ? customHat.join('') : hat}`);
+  const key = `${pet.cell}:${anim}:${f}:${flip}:${hat === 'custom' ? customHat.join('') : hat}`;
+  if (hat) drawHat(cell, key);
+  placeBubble(key);
 }
 
 function say(text, secs = 1.6) {
