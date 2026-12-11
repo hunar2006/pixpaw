@@ -6,6 +6,8 @@ const TALK_NAMES = {
   openai: 'OpenAI',
   openrouter: 'OpenRouter',
   ollama: 'Ollama on this computer',
+  openui: 'OpenUI Cloud',
+  gemini: 'Gemini',
   custom: 'your own endpoint',
 };
 const TILE = 56;
@@ -59,6 +61,9 @@ function drawState(s) {
   $('login-label').textContent = s.platform === 'darwin' ? 'Open at login' : 'Start with Windows';
   $('shortcut-row').hidden = s.platform !== 'win32';
   $('talk-model').textContent = TALK_NAMES[s.talkProvider] || s.talkProvider;
+  // still on canned answers: point at the free real models
+  $('talk-change').textContent = s.talkProvider === 'demo' ? 'connect a free model' : 'change';
+  $('talk-change').classList.toggle('secondary', s.talkProvider !== 'demo');
 }
 
 for (const b of $('size').children) b.onclick = () => home.do('size', Number(b.dataset.v));
