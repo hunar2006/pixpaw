@@ -606,6 +606,12 @@ function init() {
     list.sort((a, b) => (b.rect?.y || 0) - (a.rect?.y || 0));
     list.forEach((it, i) => setTimeout(() => toys.spawn(it, wa), i * 120));
     act({ say: 'wheee!', secs: 2, anim: 'play', hold: false });
+    // the first drop ever: say what happens to them, so the knock reads as tidying up, not losing things
+    if (!settings.talkDropTold) {
+      settings.talkDropTold = true;
+      store.save();
+      setTimeout(() => act({ say: "I'll knock off the finished ones", secs: 4, anim: 'smile' }), 2600);
+    }
   });
   ipcMain.on('talk-sticky', (_e, text, color) => {
     if (typeof text === 'string' && text.trim()) desk.addSticky(text, color);
