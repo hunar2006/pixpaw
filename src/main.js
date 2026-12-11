@@ -121,6 +121,15 @@ ipcMain.on('ignore', (_e, v) => petWindow().setIgnoreMouseEvents(!!v, { forward:
 ipcMain.on('menu', () => menu.popup(petWindow()));
 ipcMain.on('home-open', () => home.open());
 
+// every window shows only its own page: no navigating away and no new windows, unless a window says
+// otherwise with its own handler (setup opens the Cloudflare links in the browser)
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('will-navigate', (e, url) => {
+    if (!url.startsWith('file://')) e.preventDefault();
+  });
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+});
+
 app.whenReady().then(() => {
   if (process.platform === 'darwin') app.dock?.hide();
   store.load();
