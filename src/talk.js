@@ -68,8 +68,8 @@ function draw() {
   const v = TalkView.view(lastRoot, getState);
   answerEl.replaceChildren(...(v ? [build(v)] : []));
   updateHead();
-  // follow the answer as it streams, but never scroll the pet's line off the top
-  if (atBottom) scroller.scrollTop = Math.min(scroller.scrollHeight, answerEl.offsetTop - scroller.offsetTop - 4);
+  // follow the answer as it streams, but never scroll your question off the top
+  if (atBottom) scroller.scrollTop = Math.min(scroller.scrollHeight, askedEl.offsetTop - scroller.offsetTop - 4);
   runEffects(v);
 }
 

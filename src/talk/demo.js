@@ -160,9 +160,8 @@ pick = Choice("What would help most?", ["A short walk plan", "A tiny to-do list"
 
 const FALLBACK = `root = Stack([pet, card, pick])
 pet = Pet("hmm, demo me only!", "curious")
-card = Card([t, t2], "I'm in demo mode", "warn")
+card = Card([t], "I'm in demo mode", "warn")
 t = Text("I only know a few tricks until you connect a model (the demo button up top).", "small")
-t2 = Text("These work right now:", "small")
 pick = Choice("Try one", ["Plan my day", "Help me focus", "Remind me to drink water", "It's almost Christmas!"])`;
 
 const sleep = (ms, signal) =>
