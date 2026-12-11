@@ -4,6 +4,8 @@ pets/
 assets/
 docs/
 colab/
+# Local patch bundles may include a snapshot of an older README.
+burn-the-chat-review/
 package-lock.json
 # one animation row per line reads better than what a formatter makes of it
 ai/rows.json
