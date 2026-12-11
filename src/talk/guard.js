@@ -93,6 +93,15 @@ function onTitle(title) {
   }
 }
 
+function blind(id) {
+  stop(id);
+  hooks.act({
+    say: process.platform === 'linux' ? "can't watch windows (needs xdotool)" : "can't watch your windows here",
+    secs: 4,
+    anim: 'cry',
+  });
+}
+
 // start watching; returns an id, or null if this platform has no way to read window titles
 function start({ apps, minutes, warning }) {
   stop();
@@ -117,16 +126,22 @@ function start({ apps, minutes, warning }) {
     nags: 0,
     timer: setTimeout(() => stop(id, 'done'), mins * 60000),
   };
-  let buf = '';
+  let buf = '',
+    heard = false;
+  // no title at all after 12 s (PowerShell blocked by policy, no xdotool on Linux): say so instead of
+  // pretending to guard
+  const deaf = setTimeout(() => !heard && current?.id === id && blind(id), 12000);
   proc.stdout.setEncoding('utf8');
   proc.stdout.on('data', (d) => {
+    heard = true;
+    clearTimeout(deaf);
     buf += d;
     const lines = buf.split(/\r?\n/);
     buf = lines.pop();
     for (const l of lines) onTitle(l.trim());
   });
-  proc.on('error', () => stop(id));
-  proc.on('exit', () => current?.id === id && stop(id));
+  proc.on('error', () => current?.id === id && blind(id));
+  proc.on('exit', () => current?.id === id && (heard ? stop(id) : blind(id)));
   hooks.act({ say: `on guard for ${mins} min!`, secs: 3, anim: 'wave' });
   return id;
 }

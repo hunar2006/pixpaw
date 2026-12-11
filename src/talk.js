@@ -99,11 +99,11 @@ function clearPendingEffects() {
 
 // focus guards of the answer on screen: { fx, s }
 let guards = [];
-async function startGuard(g) {
+async function startGuard(g, minutes) {
   const { fx, s } = g;
   if (s.stopped || s.id || s.starting) return;
   s.starting = true;
-  const id = await talk.guard(fx.apps, fx.minutes, fx.warning);
+  const id = await talk.guard(fx.apps, minutes || fx.minutes, fx.warning);
   s.starting = false;
   if (!id) {
     s.stopped = true; // no way to watch windows on this system
@@ -327,7 +327,8 @@ function onEvent(ev) {
       Object.assign(s, { running: true, endsAt: Date.now() + s.left * 1000 });
       talk.pet({ kind: 'move', move: 'wave' });
       talk.pet({ kind: 'clock', key: ev.key, endsAt: s.endsAt, label: s.label });
-      for (const g of guards) startGuard(g);
+      // the guard watches for as long as the timer has left
+      for (const g of guards) startGuard(g, Math.max(1, Math.ceil(s.left / 60)));
     }
     draw();
   } else if (ev.kind === 'wear') {
