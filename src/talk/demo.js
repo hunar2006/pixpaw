@@ -11,18 +11,18 @@ const JOKES = [
   ['Why did the cat sit on the computer?', 'To keep an eye on the mouse.'],
   ['What do cats eat for breakfast?', 'Mice Krispies.'],
   ['Why are cats bad at video games?', 'They have nine lives but zero patience.'],
-  ["What is a cat's favorite color?", 'Purr-ple.'],
+  ["What is a cat's favorite color?", 'Purrple.'],
 ];
 let jokeN = 0;
 
 // follow ups from the tired answer's choices
 const WALK = `root = Stack([pet, card])
-pet = Pet("Fresh air time!", "happy")
+pet = Pet("fresh air time!", "happy")
 card = Card([steps, t], "10 minute walk", "good")
 steps = List(["Shoes on, phone on silent", "Walk to the end of the block and back", "Look at something far away", "Drink water when you're back"], true)
 t = Timer(10, "Walk")`;
 const TINY = `root = Stack([pet, card])
-pet = Pet("Tiny steps count!", "happy")
+pet = Pet("tiny steps count!", "happy")
 card = Card([todo], "Just three things", "good")
 todo = Checklist(["Drink a glass of water", "Reply to one message", "Stretch for a minute"])`;
 
@@ -40,7 +40,7 @@ cheer = Button("Stretch with me", @PetDo("play"))`,
   {
     match: /wind down|can't sleep|cant sleep|bedtime|night/i,
     text: `root = Stack([pet, cap, card, btns])
-pet = Pet("Pajama mode on", "sleepy")
+pet = Pet("pajama mode on", "sleepy")
 cap = DrawHat(["......Y", ".....BB", "....BBB.", "...BBBB.", "..BBBBBB", ".WWWWWWWW"], "a nightcap")
 card = Card([routine, breathe], "Wind down", "info")
 routine = Checklist(["Screens off in 10 min", "Glass of water", "Lay out tomorrow's clothes", "Lights low"], "Before bed")
@@ -51,7 +51,7 @@ nap = Button("Sleep with me", @PetDo("sleep"), "secondary")`,
   {
     match: /frog/i,
     text: `root = Stack([pet, hat, btns])
-pet = Pet("Ribbit! Best hat ever", "playful")
+pet = Pet("ribbit! best hat ever", "playful")
 hat = DrawHat(["...G...G...", "..GWG.GWG..", "..GKG.GKG..", ".GGGGGGGGG.", "GGGGGGGGGGG", "GGRRRRRRRGG", ".GGGGGGGGG."], "a tiny frog")
 btns = Buttons([crown, off])
 crown = Button("Now a crown", @ToAssistant("crown me, I aced my exam"), "secondary")
@@ -60,16 +60,16 @@ off = Button("Take it off", @ToAssistant("take off your hat"))`,
   {
     match: /take off/i,
     text: `root = Stack([pet, hat])
-pet = Pet("Hat off, hair messy", "happy")
+pet = Pet("hat off, hair messy", "happy")
 hat = Wear("none")`,
   },
   { match: /short walk/i, text: WALK },
-  { match: /tiny to-?do/i, text: TINY },
+  { match: /tiny to[ -]?do/i, text: TINY },
   {
     match: /christmas|holiday|santa|december|winter/i,
     get text() {
       return `root = Stack([pet, hat, card, btns])
-pet = Pet("Ho ho ho!", "excited")
+pet = Pet("ho ho ho!", "excited")
 hat = Wear("santa")
 card = Card([days, todo], "Holiday mode", "good")
 days = Stat("Days to Christmas", "${daysToChristmas()}")
@@ -82,7 +82,7 @@ off = Button("Dance!", @PetDo("play"))`;
   {
     match: /crown|aced|birthday|won|party/i,
     text: `root = Stack([pet, hat, card])
-pet = Pet("A champion appears!", "proud")
+pet = Pet("a champion appears!", "proud")
 hat = Wear("crown")
 card = Card([t], "Royal decree", "good")
 t = Text("You did great. Snack break is now mandatory.")`,
@@ -90,22 +90,21 @@ t = Text("You did great. Snack break is now mandatory.")`,
   {
     match: /1 min to stretch/i,
     text: `root = Stack([pet, rm])
-pet = Pet("Stretch time soon!", "playful")
+pet = Pet("stretch time soon!", "playful")
 rm = Reminder(1, "Stand up and stretch!")`,
   },
   {
-    match: /remind|remember|note|water/i,
-    text: `root = Stack([pet, rm, note, btns])
-pet = Pet("I won't forget!", "proud")
+    match: /remind|water/i,
+    text: `root = Stack([pet, rm, btns])
+pet = Pet("i won't forget!", "proud")
 rm = Reminder(20, "Drink some water!")
-note = Sticky("Drink water every hour", "blue")
 btns = Buttons([sooner])
 sooner = Button("Remind me in 1 min", @ToAssistant("remind me in 1 min to stretch"), "secondary")`,
   },
   {
     match: /50 min/i,
     text: `root = Stack([pet, card])
-pet = Pet("Big brain mode!", "excited")
+pet = Pet("big brain mode!", "excited")
 card = Card([timer, note], "Long focus", "info")
 timer = Timer(50, "Deep work")
 note = Text("I'll nap next to you and wake you at the end.", "small")`,
@@ -113,7 +112,7 @@ note = Text("I'll nap next to you and wake you at the end.", "small")`,
   {
     match: /shorter/i,
     text: `root = Stack([pet, plan])
-pet = Pet("Less is more", "happy")
+pet = Pet("less is more", "happy")
 plan = Card([todo], "Just the big two", "good")
 todo = Checklist(["Finish the slides", "Gym at 6"])`,
   },
@@ -122,7 +121,7 @@ todo = Checklist(["Finish the slides", "Gym at 6"])`,
     get text() {
       const [q, a] = JOKES[jokeN++ % JOKES.length];
       return `root = Stack([pet, card, btns])
-pet = Pet("Hehe, listen to this", "playful")
+pet = Pet("hehe, listen to this", "playful")
 card = Card([q, a], "Joke time")
 q = Text("${q}", "big")
 a = Text("${a}")
@@ -134,7 +133,7 @@ dance = Button("Do a dance", @PetDo("play"))`;
   {
     match: /focus|study|pomodoro|work|exam|final/i,
     text: `root = Stack([pet, card, btns])
-pet = Pet("Locking in with you!", "proud")
+pet = Pet("locking in with you!", "proud")
 card = Card([timer, guard, tips], "Focus session", "info")
 timer = Timer(25, "Deep work")
 guard = Guard(["YouTube", "X", "Reddit"], 25, "hey! eyes back here!")
@@ -146,7 +145,7 @@ cheer = Button("Cheer me on", @PetDo("play"))`,
   {
     match: /plan|day|todo|to do|tasks|schedule/i,
     text: `root = Stack([pet, plan, stats, btns])
-pet = Pet("Ooh, a busy day!", "excited")
+pet = Pet("ooh, a busy day!", "excited")
 plan = Card([todo], "Today", "info")
 todo = Checklist(["Finish the slides", "Reply to emails", "Gym at 6", "Call home"], "Tap when done")
 stats = Row([s1, s2])
@@ -160,11 +159,11 @@ nap = Button("Nap on it", @PetDo("sleep"), "secondary")`,
   {
     match: /sad|tired|stress|bad day|anxious|burn/i,
     text: `root = Stack([pet, card, pick])
-pet = Pet("Come here, hug!", "sad")
+pet = Pet("come here, hug!", "sad")
 card = Card([t, breathe], "Small reset", "good")
 t = Text("You don't have to fix everything today.")
 breathe = Timer(3, "Breathe with me")
-pick = Choice("What would help most?", ["A short walk plan", "A tiny to-do list", "Just a joke"])`,
+pick = Choice("What would help most?", ["A short walk plan", "A tiny to do list", "Just a joke"])`,
   },
 ];
 
@@ -194,7 +193,7 @@ function clipAnswer(text) {
   const words = text.split(/\s+/).filter(Boolean).length;
   const items = parts.length ? parts : [text.slice(0, 48)];
   return `root = Stack([pet, card, stats])
-pet = Pet("Nom nom! Here you go", "happy")
+pet = Pet("nom nom! here you go", "happy")
 card = Card([todo], "From your clipboard", "info")
 todo = Checklist([${items.map(quote).join(', ')}], "Step by step")
 stats = Row([Stat("Words", "${words}"), Stat("Steps", "${items.length}"), Stat("Read time", "${Math.max(1, Math.round(words / 230))} min")])`;
@@ -204,6 +203,10 @@ function pickAnswer(messages) {
   const last = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
   const clip = last.match(/^Turn this text I copied[^\n]*\n\n([\s\S]+)/);
   if (clip) return clipAnswer(clip[1]);
+  const note = last.match(
+    /^(?:jot (?:this )?down|(?:make |pin )?(?:a )?(?:sticky )?note(?: that)?|remember(?: that)?)[: ,]+(.+)/i,
+  );
+  if (note) return 'root = Stack([pet, n])\npet = Pet("stuck it up!", "proud")\nn = Sticky(' + quote(note[1]) + ', "blue")';
   return (ANSWERS.find((a) => a.match.test(last)) || { text: FALLBACK }).text;
 }
 

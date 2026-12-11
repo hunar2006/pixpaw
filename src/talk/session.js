@@ -13,9 +13,10 @@ const {
   desktopCapturer,
 } = require('electron');
 const path = require('path');
-const { createStreamingParser, createParser } = require('@openuidev/lang-core');
+const { createStreamingParser } = require('@openuidev/lang-core');
 const { library, systemPrompt, HATS } = require('./library');
-const { PROVIDERS, cleanOpenUI, streamChat, repairNote, fixRoot, fixArgs } = require('./llm');
+const { PROVIDERS, cleanOpenUI, streamChat, repairNote } = require('./llm');
+const { finishAnswer } = require('./answer');
 const store = require('../settings');
 const { settings } = store;
 const { petWindow, fromWindow } = require('../windows');
@@ -371,17 +372,7 @@ async function ask(text, image = null) {
     const send = (done) => {
       lastSent = Date.now();
       let r = parser.set(source, done);
-      if (done) {
-        // a forgotten root, or parts left out of the tree: patch it locally instead of a second model call
-        const fixed = fixRoot(r.meta.errors.length ? fixArgs(source) : source);
-        if (fixed !== source) {
-          const r2 = createParser(schema, 'Stack').parse(fixed);
-          if (r2.root && r2.meta.errors.length <= r.meta.errors.length) {
-            source = fixed;
-            r = r2;
-          }
-        }
-      }
+      if (done) ({ source, result: r } = finishAnswer(source, r));
       toPanel('talk-update', { id, root: r.root, meta: r.meta, source, done });
       return r;
     };
@@ -397,15 +388,16 @@ async function ask(text, image = null) {
           else if (!pending)
             pending = setTimeout(() => {
               pending = null;
-              if (current === controller) send(false);
+              if (current === controller && !controller.signal.aborted) send(false);
             }, 40);
         },
       });
     } finally {
       clearTimeout(pending);
     }
-    if (current !== controller) return null;
-    return { source, result: send(true) };
+    if (current !== controller || controller.signal.aborted) return null;
+    const result = send(true);
+    return { source, result };
   };
 
   try {
@@ -415,7 +407,12 @@ async function ask(text, image = null) {
     const note = repairNote(out.source, out.result);
     if (note && cfg.provider !== 'demo') {
       act({ say: 'oops, fixing it...', secs: 30, anim: 'sit' });
-      const fixed = await run([...messages, { role: 'assistant', content: out.source }, { role: 'user', content: note }]);
+      // The first call already saw the image. A syntax repair only needs the text.
+      const fixed = await run([
+        ...(image ? [messages[0], { role: 'user', content: text }] : messages),
+        { role: 'assistant', content: out.source },
+        { role: 'user', content: note },
+      ]);
       if (!fixed) return;
       if (fixed.result.root) {
         out = fixed;
@@ -435,10 +432,12 @@ async function ask(text, image = null) {
       { role: 'user', content: image ? `${text} (with a screenshot)` : text },
       { role: 'assistant', content: out.source },
     );
-    if (!JSON.stringify(out.result.root).includes('"typeName":"Pet"'))
-      act({ say: 'ta-da!', secs: 2.5, anim: 'smile', sound: 'smile' });
+    if (history.length > 8) history = history.slice(-8);
+    if (!findPet(out.result.root)) act({ say: 'ta-da!', secs: 2.5, anim: 'smile', sound: 'smile' });
   } catch (e) {
-    if (e.name === 'AbortError') {
+    if (current !== controller) return;
+    if (controller.signal.aborted || e.name === 'AbortError') {
+      toPanel('talk-update', { id, root: null, source: '', done: true, stopped: true });
       act({ say: '', secs: 0 });
       return;
     }

@@ -240,6 +240,12 @@ talk.on('talk-update', (u) => {
     resetAnswer();
   }
   if (u.thinking) return thinking();
+  if (u.stopped) {
+    $('send').textContent = 'ask';
+    statusEl.textContent = '';
+    $('stream-state').textContent = 'stopped';
+    return;
+  }
   final = !!u.final;
   lastRoot = final ? TalkView.withGuard(u.root) : u.root;
   showSource(u.source, u.final || u.error ? 'done' : 'drawing');
@@ -598,6 +604,7 @@ $('settings').addEventListener('submit', async (e) => {
   info = await talk.init();
   showSettings(false);
   updateHead();
+  if (!lastRoot && !askedEl.textContent) starters();
   statusEl.className = '';
   statusEl.textContent = `Now answering with ${info.providers[info.config.provider].label}.`;
 });

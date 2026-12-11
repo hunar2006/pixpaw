@@ -35,7 +35,10 @@ test('checkAnswer finds the pet line, components and actions, and flags broken a
     assert.ok(a.components.includes(name), name);
 
   const b = checkAnswer(BROKEN);
-  assert.match(b.note, /Timer|minutes/);
+  assert.match(b.note, /Pet takes/);
+  assert.ok(b.patched);
+  assert.match(b.source, /Timer\(25\)/);
+  assert.strictEqual(checkAnswer('root = Stack([Timer("25")])').note, null);
   assert.strictEqual(checkAnswer('root = Stack([pet])\npet = Pet("this line is far too long for the bubble")').petShort, false);
   assert.strictEqual(checkAnswer('').pet, null);
 });

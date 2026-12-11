@@ -76,6 +76,7 @@ function grade(c, out, extra) {
     id: c.id,
     ask: c.ask,
     clean,
+    patched: out.patched,
     pet: out.pet,
     petShort: out.petShort,
     petLower: out.petLower,
@@ -100,7 +101,10 @@ function summary(results) {
   const count = (f) => ok.filter(f).length;
   const needed = ok.filter((r) => r.repair !== null);
   const wanted = ok.filter((r) => r.wanted);
-  const ms = ok.map((r) => r.ms).sort((a, b) => a - b);
+  const median = (key) => {
+    const a = ok.map((r) => r[key]).sort((a, b) => a - b);
+    return n ? (a[Math.floor((n - 1) / 2)] + a[Math.floor(n / 2)]) / 2 : 0;
+  };
   return {
     prompts: results.length,
     errors: results.length - n,
@@ -108,6 +112,7 @@ function summary(results) {
       count((r) => r.firstClean),
       n,
     )})`,
+    locallyPatched: count((r) => r.patched),
     finalClean: `${count((r) => r.clean)}/${n} (${pct(
       count((r) => r.clean),
       n,
@@ -128,8 +133,8 @@ function summary(results) {
     wantedComponents: pct(wanted.filter((r) => !r.missing.length).length, wanted.length),
     unaskedComponents: count((r) => r.unwanted.length),
     orphanedStatements: ok.reduce((s, r) => s + r.orphaned, 0),
-    medianMs: ms.length ? ms[Math.floor(ms.length / 2)] : 0,
-    medianChars: n ? ok.map((r) => r.chars).sort((a, b) => a - b)[Math.floor(n / 2)] : 0,
+    medianMs: median('ms'),
+    medianChars: median('chars'),
   };
 }
 

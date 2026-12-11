@@ -1,8 +1,8 @@
 // Checks one finished answer the way the panel sees it: cleaned, parsed with the streaming parser,
 // then the pet line and the components it used. Shared by the model eval; the session can use it too.
-const { createStreamingParser } = require('@openuidev/lang-core');
+const { createStreamingParser, createParser } = require('@openuidev/lang-core');
 const { library } = require('./library');
-const { cleanOpenUI, repairNote } = require('./llm');
+const { cleanOpenUI, repairNote, fixRoot, fixArgs } = require('./llm');
 
 const schema = library.toJSONSchema();
 const PET_MAX_CHARS = 24;
@@ -19,10 +19,29 @@ function used(node, out = []) {
   return out;
 }
 
+// Only patch a malformed program or genuinely disconnected statements. Rewriting a
+// correct inline Stack can corrupt commas in the user's strings.
+function finishAnswer(source, result) {
+  const { meta } = result;
+  if (!result.root || meta.errors.length || meta.orphaned?.length || meta.unresolved.length) {
+    const fixed = fixRoot(meta.errors.length ? fixArgs(source) : source);
+    if (fixed !== source) {
+      const candidate = createParser(schema, 'Stack').parse(fixed);
+      if (
+        candidate.root &&
+        candidate.meta.errors.length <= meta.errors.length &&
+        candidate.meta.unresolved.length <= meta.unresolved.length
+      )
+        return { source: fixed, result: candidate };
+    }
+  }
+  return { source, result };
+}
+
 // raw: the model's full text. Returns what the panel would draw and how it measures up.
 function checkAnswer(raw) {
-  const source = cleanOpenUI(String(raw || ''));
-  const result = createStreamingParser(schema, 'Stack').set(source, true);
+  const original = cleanOpenUI(String(raw || ''));
+  const { source, result } = finishAnswer(original, createStreamingParser(schema, 'Stack').set(original, true));
   const { root, meta } = result;
   const first = root?.props?.children?.[0];
   const petNode = first?.typeName === 'Pet' ? first : null;
@@ -32,6 +51,7 @@ function checkAnswer(raw) {
     source,
     root,
     meta,
+    patched: original !== source,
     note: repairNote(source, result), // null when it parsed cleanly
     components: used(root),
     pet,
@@ -40,4 +60,4 @@ function checkAnswer(raw) {
   };
 }
 
-module.exports = { checkAnswer, PET_MAX_CHARS, PET_MAX_WORDS };
+module.exports = { finishAnswer, checkAnswer, PET_MAX_CHARS, PET_MAX_WORDS };
