@@ -45,12 +45,14 @@ The model never writes paragraphs. It writes [OpenUI Lang](https://www.openui.co
 
 **Who answers.** Out of the box it runs in demo mode with canned answers, so you can try it with no key. Press **demo** in the panel's header to connect a real model. Any OpenAI compatible endpoint works:
 
-| Provider             | Setup                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------- |
-| Nebius Token Factory | Paste a key from [tokenfactory.nebius.com](https://tokenfactory.nebius.com)           |
-| OpenAI, OpenRouter   | Paste your key                                                                        |
-| Ollama (offline)     | Install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b`, pick Ollama, done |
-| Custom               | Any server with `/chat/completions`                                                   |
+| Provider             | Setup                                                                                                                                                           |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenUI Cloud         | Free Gemini model. Create a key at [console.thesys.dev/keys](https://console.thesys.dev/keys). It checks every answer against Pixpaw's components as it streams |
+| Gemini               | Free key, no card: [aistudio.google.com/apikey](https://aistudio.google.com/apikey)                                                                             |
+| Nebius Token Factory | Paste a key from [tokenfactory.nebius.com](https://tokenfactory.nebius.com)                                                                                     |
+| OpenAI, OpenRouter   | Paste your key                                                                                                                                                  |
+| Ollama (offline)     | Install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b`, pick Ollama, done                                                                           |
+| Custom               | Any server with `/chat/completions`                                                                                                                             |
 
 Keys are stored encrypted with your OS keychain, and only your question goes to the provider you pick. The OpenUI parser runs locally and sends nothing at runtime. (Its npm install step sends one anonymous install ping; set `OPENUI_TELEMETRY_DISABLED=1` before `npm install` to skip it.)
 
