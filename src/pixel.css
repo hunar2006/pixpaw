@@ -1,0 +1,91 @@
+/* The pixel look for the plain windows (Cloudflare setup, new AI pet): square corners, ink borders,
+   hard shadows and the Talk panel's orange. Loaded after each page's own styles. */
+:root {
+  --ink: #1e161e;
+  --paper: #fbf7ee;
+  --paper2: #f3ecdd;
+  --accent: #b4521f;
+  --muted: #6b6070;
+}
+body {
+  background: var(--paper);
+}
+h1 {
+  margin: -20px -24px 16px !important;
+  padding: 10px 24px;
+  background: var(--accent);
+  color: #fff;
+  font:
+    bold 13px ui-monospace,
+    Consolas,
+    monospace;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  border-bottom: 3px solid var(--ink);
+}
+input,
+select,
+button,
+.bar,
+.photo img,
+.quality label,
+textarea {
+  border-radius: 0 !important;
+}
+input[type='text'],
+input[type='password'],
+input:not([type]),
+select,
+textarea {
+  background: #fff;
+  border: 2px solid var(--ink);
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+button {
+  background: var(--paper);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+button:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+button.primary {
+  background: var(--accent);
+  color: #fff;
+}
+.quality label {
+  box-shadow: 2px 2px 0 var(--ink);
+}
+.quality label:has(input:checked) {
+  background: var(--paper2);
+  outline: 2px solid var(--accent);
+}
+a {
+  color: var(--accent);
+}
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--paper2);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ink);
+  border: 2px solid var(--paper2);
+}
+.bar div {
+  background: var(--accent) !important;
+  transition: width 0.3s steps(6) !important;
+}
+.cands button {
+  background: var(--paper2) !important;
+}
+.cands button:hover {
+  background: #fff !important;
+  outline: 2px solid var(--accent);
+}
