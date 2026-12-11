@@ -340,10 +340,21 @@ function init() {
       ),
       config: { provider: c.provider, baseUrl: c.baseUrl, model: c.model, hasKey: !!c.apiKey },
       petName: petName(),
+      pinned: settings.talkPinned || [],
       hotkey: hotkey ? hotkey.replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl') : 'double click me',
     };
   });
   ipcMain.handle('talk-save-config', (_e, c) => saveConfig(c || {}));
+  // timers pinned at the top of the panel, kept so they come back after a restart
+  ipcMain.on('talk-pinned', (e, list) => {
+    if (!fromWindow(e, panel) || !Array.isArray(list)) return;
+    const clean = list
+      .slice(0, 10)
+      .filter((p) => p && Number.isFinite(p.endsAt) && Number.isFinite(p.total))
+      .map((p) => ({ label: String(p.label || 'Timer').slice(0, 40), endsAt: p.endsAt, total: p.total }));
+    store.settings.talkPinned = clean;
+    store.save();
+  });
   ipcMain.on('talk-ask', (_e, text) => {
     if (typeof text === 'string' && text.trim()) ask(text.trim().slice(0, 3500)); // a clip is up to 3000 plus the ask
   });

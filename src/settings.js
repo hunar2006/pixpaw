@@ -21,6 +21,7 @@ const DEFAULTS = {
   talkStickies: [], // sticky notes the pet pinned up: { id, text, color, x, y }
   talkReminders: [], // { id, at, text }
   talkToys: [], // cards dropped on the desktop: { root, states, rect }
+  talkPinned: [], // timers pinned at the top of the Talk panel: { label, endsAt, total }
   welcomed: false, // the one time 'double click me!' hint was shown
 };
 

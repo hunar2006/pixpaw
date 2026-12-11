@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('talk', {
   init: () => ipcRenderer.invoke('talk-init'),
+  savePinned: (list) => ipcRenderer.send('talk-pinned', list),
   saveConfig: (c) => ipcRenderer.invoke('talk-save-config', c),
   ask: (text) => ipcRenderer.send('talk-ask', text),
   stop: () => ipcRenderer.send('talk-stop'),

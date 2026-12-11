@@ -359,7 +359,23 @@ function onEvent(ev) {
 
 // a timer that is still running when you ask something else moves to a strip at the top of the panel
 function pinRunningTimers() {
-  for (const s of states.values()) if (s.running) pinned.push({ label: s.label || 'Timer', endsAt: s.endsAt, total: s.total });
+  for (const [key, s] of states)
+    if (s.running) {
+      const p = { label: s.label || 'Timer', endsAt: s.endsAt, total: s.total };
+      pinned.push(p);
+      talk.pet({ kind: 'clock', key, endsAt: null });
+      talk.pet({ kind: 'clock', key: pinKey(p), endsAt: p.endsAt, label: p.label });
+    }
+  savePinned();
+  drawPinned();
+}
+const pinKey = (p) => `pin:${p.endsAt}`;
+// pinned timers come back after a restart, still counting (saved in the app's settings)
+const savePinned = () => talk.savePinned(pinned);
+function restorePinned(saved) {
+  pinned = (Array.isArray(saved) ? saved : []).filter((p) => p.endsAt > Date.now());
+  for (const p of pinned) talk.pet({ kind: 'clock', key: pinKey(p), endsAt: p.endsAt, label: p.label });
+  savePinned();
   drawPinned();
 }
 
@@ -388,7 +404,9 @@ function drawPinned() {
       x.title = 'Stop this timer';
       x.textContent = 'x';
       x.onclick = () => {
-        pinned.splice(i, 1);
+        const [gone] = pinned.splice(i, 1);
+        talk.pet({ kind: 'clock', key: pinKey(gone), endsAt: null });
+        savePinned();
         box.replaceChildren(); // force a rebuild
         drawPinned();
       };
@@ -421,7 +439,10 @@ setInterval(() => {
   if (pinned.length) {
     const done = pinned.filter((p) => p.endsAt <= Date.now());
     for (const p of done) talk.pet({ kind: 'timer-done', label: p.label });
-    if (done.length) pinned = pinned.filter((p) => !done.includes(p));
+    if (done.length) {
+      pinned = pinned.filter((p) => !done.includes(p));
+      savePinned();
+    }
     drawPinned();
   }
 }, 250);
@@ -570,6 +591,7 @@ $('settings').addEventListener('submit', async (e) => {
 talk.init().then((i) => {
   info = i;
   setPetName(i.petName);
+  restorePinned(i.pinned);
   for (const [k, v] of Object.entries(i.providers)) {
     const o = document.createElement('option');
     o.value = k;
