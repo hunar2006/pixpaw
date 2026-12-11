@@ -220,6 +220,11 @@ function step(dt) {
     place(t);
   }
   sendPlatforms();
+  for (const t of toys.values()) {
+    if (!t.visit || !settled(t)) continue;
+    if (Date.now() < t.visit.until) visit(t, t.visit.move);
+    t.visit = null;
+  }
   maybeKnock();
 }
 
@@ -265,11 +270,24 @@ function maybeKnock() {
 }
 
 let tripSeq = 0;
-function knockToy(random = false) {
+// A deliberate visit targets this window only, even when another card landed first.
+function visit(t, move) {
+  const pb = hooks.petBounds();
+  if (!pb || displayOf(t).id !== screen.getDisplayMatching(pb).id) {
+    return hooks.act({ say: 'bring it over here!', secs: 2 });
+  }
+  if (move === 'knock') return knockToy(false, t);
+  knock = null;
+  hooks.act({ nap: 12, bed: { x: t.x + 2, y: t.y + 2, w: t.w - 12 }, say: 'save my spot!', secs: 1.5 });
+}
+
+function knockToy(random = false, targetToy = null) {
   const pb = hooks.petBounds();
   if (!pb) return false;
   const display = screen.getDisplayMatching(pb);
-  const resting = [...toys.values()].filter((t) => settled(t) && displayOf(t).id === display.id && !(random && t.busy));
+  const resting = [...toys.values()].filter(
+    (t) => (!targetToy || t === targetToy) && settled(t) && displayOf(t).id === display.id && !(random && t.busy),
+  );
   const t = resting[random ? Math.floor(Math.random() * resting.length) : 0];
   if (!t) return false;
   const wa = display.workArea;
@@ -350,6 +368,7 @@ function init(h) {
     const nativeMouse = mouse === true && process.platform === 'win32';
     if (nativeMouse) ({ x: sx, y: sy } = screen.getCursorScreenPoint()); // desktop DIP, including mixed-scale monitors
     if (knock?.id === id) knock = null;
+    t.visit = null;
     Object.assign(t, {
       held: true,
       knocked: false,
@@ -386,6 +405,13 @@ function init(h) {
     else liftClear(t, 6);
     hooks.raisePet();
     startLoop();
+  });
+  ipcMain.on('toy-visit', (e, id, move) => {
+    const t = owned(e, id);
+    if (!t || t.held || t.knocked || !['nap', 'knock'].includes(move)) return;
+    // A click during the bounce should work as soon as the card comes to rest.
+    if (settled(t)) visit(t, move);
+    else t.visit = { move, until: Date.now() + 3000 };
   });
   ipcMain.on('toy-close', (e, id) => owned(e, id) && remove(id));
   // a card's timer or ticks changed: remember them (small objects only)

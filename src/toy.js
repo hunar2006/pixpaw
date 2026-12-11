@@ -24,7 +24,8 @@ function build(v) {
 function draw() {
   const v = TalkView.view(root, getState);
   box.replaceChildren(...(v ? [build(v)] : []));
-  const r = box.getBoundingClientRect();
+  document.getElementById('knock').classList.toggle('ready', !busy());
+  const r = document.getElementById('card').getBoundingClientRect();
   toy.size(id, Math.ceil(r.width) + 4, Math.ceil(r.height) + 4);
   if (root) saveState(); // ticks and timers survive a restart
 }
@@ -114,6 +115,8 @@ function finishDrag(e) {
   toy.release(id, e.type !== 'pointerup');
 }
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(event, finishDrag);
+document.getElementById('nap').onclick = () => toy.visit(id, 'nap');
+document.getElementById('knock').onclick = () => toy.visit(id, 'knock');
 document.getElementById('x').onclick = () => toy.close(id);
 
 toy.get(id).then((d) => {

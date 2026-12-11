@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('toy', {
   grab: (id, sx, sy, mouse) => ipcRenderer.send('toy-grab', id, sx, sy, mouse),
   drag: (id, sx, sy) => ipcRenderer.send('toy-drag', id, sx, sy),
   release: (id, cancelled) => ipcRenderer.send('toy-release', id, cancelled),
+  visit: (id, move) => ipcRenderer.send('toy-visit', id, move),
   close: (id) => ipcRenderer.send('toy-close', id),
   state: (id, states, busy) => ipcRenderer.send('toy-state', id, states, busy),
   ask: (text) => ipcRenderer.send('toy-ask', text),

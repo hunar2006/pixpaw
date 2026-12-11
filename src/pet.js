@@ -160,7 +160,7 @@ const platformTop = () => {
   const tops = platforms
     .filter(underfoot)
     .map((p) => p.y - H + FEET)
-    .filter((top) => y - top <= 450);
+    .filter((top) => y - top <= 540 && top + H > area.y + H * 0.75);
   return tops.length ? Math.min(...tops) : null;
 };
 const clampX = () => {
@@ -197,7 +197,7 @@ async function start() {
       customHat = a.wearGrid;
       hat = 'custom';
     }
-    if (a.nap && !['drag', 'fall', 'land'].includes(state)) nap(a.nap);
+    if (a.nap && state !== 'drag') nap(a.nap, a.bed);
     if ('goto' in a && state !== 'drag') {
       napAfter = null;
       walkTo(a.goto, a.face || 0, a.walkSecs, a.trip);
@@ -337,7 +337,7 @@ function react() {
 // walked up to a card that's higher than the ground under it: jump onto it
 function hopUp() {
   const top = platformTop();
-  if (top == null || top >= y - 6 || y - top > 450) return false;
+  if (top == null || top >= y - 6 || y - top > 540) return false;
   vy = -Math.sqrt(2 * 1800 * (y - top + 20));
   if (state === 'goto') keepGoing = true;
   setState('fall');
@@ -361,11 +361,12 @@ function walkTo(goal, face, secs, trip = null) {
 function sleepFor(secs) {
   napAfter = null;
   napUntil = performance.now() + secs * 1000;
+  zT = 2.5;
   setState('sleep');
 }
-function nap(secs) {
+function nap(secs, chosen) {
   const beds = platforms.filter(local);
-  const bed = !onPlatform() && beds.length ? pick(beds) : null;
+  const bed = chosen || (!onPlatform() && beds.length ? pick(beds) : null);
   if (bed) {
     const goal = Math.max(area.x, Math.min(bed.x + bed.w / 2 - W / 2, area.x + area.width - W));
     napAfter = secs;

@@ -12,7 +12,7 @@
       body.held {
         cursor: grabbing;
       }
-      #toy {
+      #card {
         touch-action: none;
         position: absolute;
         top: 0;
@@ -21,8 +21,33 @@
         width: max-content;
         max-width: 340px;
       }
-      #toy > * {
+      #grip {
+        display: flex;
+        gap: 4px;
+        align-items: center;
         width: 300px;
+        padding: 4px;
+        background: var(--paper2);
+        border: 3px solid var(--ink);
+        border-bottom: none;
+        box-shadow: 4px 4px 0 var(--ink);
+      }
+      #grip::before {
+        content: '';
+        margin: 0 5px;
+        flex: 1;
+        height: 8px;
+        border-block: 2px solid var(--muted);
+      }
+      #toy {
+        max-height: 470px;
+        overflow: auto;
+        width: 300px;
+        scrollbar-width: thin;
+        box-shadow: 4px 4px 0 var(--ink);
+      }
+      #toy > * {
+        width: 100%;
         background: #fff;
       }
       #toy > .card,
@@ -42,20 +67,26 @@
       #toy > .card {
         padding: 8px;
       }
-      #x {
-        position: absolute;
-        top: 2px;
-        right: 4px;
-        opacity: 0.5;
+      #grip .icon {
+        height: 21px;
       }
-      #x:hover {
-        opacity: 1;
+      #knock.ready {
+        background: #b8eaa8;
+      }
+      #knock:hover {
+        background: var(--ink);
       }
     </style>
   </head>
   <body>
-    <div id="toy"></div>
-    <button id="x" class="icon" title="Put it away">x</button>
+    <div id="card">
+      <div id="grip">
+        <button id="nap" class="icon wide" title="Call your pet over for a nap">nap here</button>
+        <button id="knock" class="icon wide" title="Let your pet knock this card away">knock</button>
+        <button id="x" class="icon" title="Put it away">x</button>
+      </div>
+      <div id="toy"></div>
+    </div>
     <script src="talk-view.js"></script>
     <script src="toy.js"></script>
   </body>
