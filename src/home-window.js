@@ -170,6 +170,15 @@ function init(a) {
       case 'login':
         if (process.platform !== 'linux') setStartAtLogin(!!arg);
         break;
+      case 'hat':
+        if (['party', 'crown', 'santa', 'wizard', 'bow', 'flower', 'none'].includes(arg))
+          petWindow().webContents.send(
+            'act',
+            arg === 'none'
+              ? { wear: 'none', say: 'hat off!', secs: 2 }
+              : { wear: arg, anim: 'smile', say: 'how do I look?', secs: 2.5, sound: 'smile' },
+          );
+        return;
       case 'hide':
         win.close();
         setHidden(true);

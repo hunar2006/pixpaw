@@ -70,6 +70,7 @@ for (const b of $('size').children) b.onclick = () => home.do('size', Number(b.d
 for (const b of $('ai-backend').children) b.onclick = () => home.do('aiBackend', b.dataset.v);
 for (const id of ['roam', 'sound', 'login', 'greet']) $(id).onchange = (e) => home.do(id, e.target.checked);
 for (const b of document.querySelectorAll('[data-do]')) b.onclick = () => home.do(b.dataset.do);
+for (const b of document.querySelectorAll('[data-hat]')) b.onclick = () => home.do('hat', b.dataset.hat);
 $('close-btn').onclick = () => home.close();
 addEventListener('keydown', (e) => e.key === 'Escape' && home.close());
 
