@@ -514,8 +514,9 @@ function measureHead() {
     for (let x = 0; x < pet.cell; x++) if (d[(headTop * pet.cell + x) * 4 + 3] > 0) break outer;
   bubbleAt = -1;
 }
-let headSent = -1;
-function placeBubble() {
+let headSent = -1,
+  topCache = new Map(); // `${anim}:${frame}:${hat}` -> first opaque row, so pixels are read once per frame
+function placeBubble(frameKey) {
   const cell = pet.cell,
     k = parseFloat(c.style.width) / cell,
     canvasTop = H - parseFloat(c.style.height);
@@ -525,11 +526,17 @@ function placeBubble() {
     headSent = stand;
     api.head(stand);
   }
-  // the bubble rides on whatever is on top right now: ears, a hat, a crouch
-  const d = ctx.getImageData(0, 0, cell, cell).data;
-  let top = 0;
-  outer: for (; top < cell; top++) for (let x = 0; x < cell; x++) if (d[(top * cell + x) * 4 + 3] > 0) break outer;
-  if (top >= cell) top = headTop;
+  // the bubble rides on whatever is on top right now: ears, a hat, a crouch (only worked out while it shows)
+  if (bubble.style.display !== 'block') return;
+  let top = topCache.get(frameKey);
+  if (top === undefined) {
+    const d = ctx.getImageData(0, 0, cell, cell).data;
+    top = 0;
+    outer: for (; top < cell; top++) for (let x = 0; x < cell; x++) if (d[(top * cell + x) * 4 + 3] > 0) break outer;
+    if (top >= cell) top = headTop;
+    if (topCache.size > 400) topCache.clear();
+    topCache.set(frameKey, top);
+  }
   const at = Math.round(canvasTop + top * k);
   if (at === bubbleAt) return;
   bubbleAt = at;
@@ -553,12 +560,13 @@ function draw(dt) {
   ctx.drawImage(sheet, f * cell, a.row * cell, cell, cell, 0, 0, cell, cell);
   ctx.restore();
   if (hat) drawHat(cell);
-  placeBubble();
+  placeBubble(`${anim}:${f}:${hat === 'custom' ? customHat.join('') : hat}`);
 }
 
 function say(text, secs = 1.6) {
   bubble.textContent = text;
   bubble.style.display = 'block';
+  bubbleAt = -1; // place it on the next frame
   bubbleT = secs;
 }
 
