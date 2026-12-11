@@ -10,12 +10,14 @@ const PROVIDERS = {
     baseUrl: 'https://api.thesys.dev/v1',
     model: 'google/gemini-3.5-flash-free',
     cloud: true,
+    vision: true,
   },
   // Google's free tier: a key from aistudio.google.com, no card
   gemini: {
     label: 'Gemini (free key)',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     model: 'gemini-3.5-flash',
+    vision: true,
   },
   // GLM 5.3 Flash: cheap and fast; it can reason, so thinking is turned off for a quick, clean stream
   nebius: {
@@ -24,10 +26,10 @@ const PROVIDERS = {
     model: 'zai-org/GLM-5.3-Flash',
     extra: { reasoning_effort: 'none' },
   },
-  openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' },
-  openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4.1-mini' },
+  openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', vision: true },
+  openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4.1-mini', vision: true },
   ollama: { label: 'Ollama (local, offline)', baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:7b', noKey: true },
-  custom: { label: 'Custom (OpenAI compatible)', baseUrl: '', model: '' },
+  custom: { label: 'Custom (OpenAI compatible)', baseUrl: '', model: '', vision: true }, // we can't know; try
   demo: { label: 'Demo answers (no key)', baseUrl: '', model: '', noKey: true },
 };
 

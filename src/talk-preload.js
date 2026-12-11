@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('talk', {
   savePinned: (list) => ipcRenderer.send('talk-pinned', list),
   saveConfig: (c) => ipcRenderer.invoke('talk-save-config', c),
   ask: (text) => ipcRenderer.send('talk-ask', text),
+  look: (text) => ipcRenderer.send('talk-look', text),
   stop: () => ipcRenderer.send('talk-stop'),
   reset: () => ipcRenderer.send('talk-reset'),
   close: () => ipcRenderer.send('talk-close'),

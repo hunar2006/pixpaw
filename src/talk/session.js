@@ -1,6 +1,17 @@
 // Pixpaw Talk: ask the pet something and it answers with a little interface instead of text.
 // Main process side: the panel window, the model stream, the streaming OpenUI parser, and the pet's reactions.
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, shell, Notification, clipboard, powerMonitor } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  globalShortcut,
+  screen,
+  shell,
+  Notification,
+  clipboard,
+  powerMonitor,
+  desktopCapturer,
+} = require('electron');
 const path = require('path');
 const { createStreamingParser, createParser } = require('@openuidev/lang-core');
 const { library, systemPrompt, HATS } = require('./library');
@@ -247,6 +258,60 @@ function askInPanel(text) {
   else go();
 }
 
+// look: one screenshot of the screen the pet is on, taken only when the look button is pressed, sent with
+// the question to the model you picked and nowhere else, and not kept
+async function look(text) {
+  const cfg = config();
+  if (!PROVIDERS[cfg.provider]?.vision) {
+    const name = PROVIDERS[cfg.provider]?.label || cfg.provider;
+    toPanel('talk-update', {
+      id: ++seq,
+      root: null,
+      source: '',
+      done: true,
+      error:
+        cfg.provider === 'demo'
+          ? 'Looking needs a real model that can see. Tap demo up top and pick OpenUI Cloud or Gemini (both free).'
+          : `${name} can't see pictures. Pick OpenUI Cloud or Gemini (both free) in the model settings to use look.`,
+    });
+    act({ say: "I can't see from here", secs: 3, anim: 'cry' });
+    return;
+  }
+  act({ say: 'let me look...', secs: 2, anim: 'sit' });
+  // tuck the panel away for the shot, then bring it back
+  const wasOpen = alive(panel) && panel.isVisible();
+  if (wasOpen) panel.hide();
+  let image = null;
+  try {
+    await new Promise((r) => setTimeout(r, 180));
+    const display = screen.getDisplayMatching(petWindow().getBounds());
+    const k = Math.min(1, 1600 / display.size.width);
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: Math.round(display.size.width * k), height: Math.round(display.size.height * k) },
+    });
+    const src = sources.find((x) => String(x.display_id) === String(display.id)) || sources[0];
+    if (src && !src.thumbnail.isEmpty()) image = `data:image/jpeg;base64,${src.thumbnail.toJPEG(72).toString('base64')}`;
+  } catch {
+    image = null;
+  }
+  if (wasOpen) showPanel();
+  if (!image) {
+    toPanel('talk-update', {
+      id: ++seq,
+      root: null,
+      source: '',
+      done: true,
+      error:
+        process.platform === 'darwin'
+          ? "I couldn't take a screenshot. Allow Pixpaw under System Settings > Privacy > Screen Recording."
+          : "I couldn't take a screenshot of this screen.",
+    });
+    return;
+  }
+  ask(text, image);
+}
+
 // once a day the pet offers a starter: plan the morning, wind down at night. Only while you're at the computer,
 // never over the open panel, and opening the panel in the next 25 seconds says yes.
 let offer = null;
@@ -272,7 +337,7 @@ const toPanel = (channel, v) => panel && !panel.isDestroyed() && panel.webConten
 
 // ---------- asking ----------
 
-async function ask(text) {
+async function ask(text, image = null) {
   current?.abort();
   const id = ++seq;
   const controller = new AbortController();
@@ -281,7 +346,15 @@ async function ask(text) {
   const messages = [
     { role: 'system', content: systemPrompt({ petName: petName(), cloud: !!PROVIDERS[cfg.provider]?.cloud }) },
     ...history.slice(-8),
-    { role: 'user', content: text },
+    {
+      role: 'user',
+      content: image
+        ? [
+            { type: 'text', text },
+            { type: 'image_url', image_url: { url: image } },
+          ]
+        : text,
+    },
   ];
   act({ hold: true, say: 'hmm...', secs: 60, anim: 'sit' });
   toPanel('talk-update', { id, root: null, source: '', done: false, thinking: true });
@@ -354,7 +427,11 @@ async function ask(text) {
       act({ say: 'hmm, I got confused', secs: 3, anim: 'cry' });
       return;
     }
-    history.push({ role: 'user', content: text }, { role: 'assistant', content: out.source });
+    // a screenshot is sent once; later turns only remember that there was one
+    history.push(
+      { role: 'user', content: image ? `${text} (with a screenshot)` : text },
+      { role: 'assistant', content: out.source },
+    );
     if (!JSON.stringify(out.result.root).includes('"typeName":"Pet"'))
       act({ say: 'ta-da!', secs: 2.5, anim: 'smile', sound: 'smile' });
   } catch (e) {
@@ -413,6 +490,10 @@ function init() {
   });
   ipcMain.on('talk-ask', (_e, text) => {
     if (typeof text === 'string' && text.trim()) ask(text.trim().slice(0, 3500)); // a clip is up to 3000 plus the ask
+  });
+  ipcMain.on('talk-look', (e, text) => {
+    if (!fromWindow(e, panel) || typeof text !== 'string') return;
+    look(text.trim().slice(0, 500) || 'What am I looking at? Help me with it.');
   });
   ipcMain.on('talk-stop', () => current?.abort());
   // read the clipboard only when the clip button is pressed

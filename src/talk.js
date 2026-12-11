@@ -273,7 +273,7 @@ q.addEventListener('keydown', (e) => {
   q.value = asked[askedAt] || '';
 });
 
-function ask(text, shown) {
+function ask(text, shown, look = false) {
   if (!text) return;
   if (!shown && asked.at(-1) !== text) asked.push(text);
   if (asked.length > 30) asked.shift();
@@ -285,7 +285,8 @@ function ask(text, shown) {
   $('send').textContent = 'stop';
   thinking();
   updateHead();
-  talk.ask(text);
+  if (look) talk.look(text);
+  else talk.ask(text);
 }
 
 $('ask').addEventListener('submit', (e) => {
@@ -622,6 +623,13 @@ $('clip-btn').onclick = async () => {
   }
   const words = text.split(/\s+/).filter(Boolean).length;
   ask(CLIP_PREFIX + text, `(your clipboard, ${words} words)`);
+};
+
+// look: the pet takes one screenshot of the screen it's on, only when you press this, and answers about it
+$('look-btn').onclick = () => {
+  const typed = q.value.trim();
+  q.value = '';
+  ask(typed || 'What am I looking at? Help me with it.', `(your screen) ${typed || 'what am I looking at?'}`, true);
 };
 
 // test: one tiny request, so you know the key and model work before you ask anything

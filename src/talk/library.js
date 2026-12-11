@@ -163,6 +163,7 @@ function promptOptions(petName, now) {
       'When the user celebrates, mentions a holiday, or wins something, add a Wear hat (santa for Christmas).',
       'When the user wants you to wear anything else (a frog, sunglasses, a tiny cake), draw it with DrawHat: chunky, symmetrical, outlined shapes read best.',
       'When the user wants to focus or study, add a Guard for the usual distractions (YouTube, X, Reddit, or the ones they name), with the same minutes as the Timer. The guard starts when they press start on the timer.',
+      'When the user shares a screenshot, answer about what is on it: an error becomes a Checklist of fixes, an article its key points, a form what to fill in, a recipe the steps. Say what you see in the Pet line.',
       'When the user says "remind me", use a Reminder. When they want to jot something down or remember it, use a Sticky. Never use these unasked.',
       'End with Buttons that offer useful follow ups (ToAssistant) and sometimes a fun @PetDo move.',
     ],
