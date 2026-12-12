@@ -1,5 +1,4 @@
 const $ = (id) => document.getElementById(id);
-let photo = null;
 
 const show = (id) => document.querySelectorAll('.step').forEach((s) => s.classList.toggle('on', s.id === id));
 
@@ -21,7 +20,6 @@ newpet.estimates().then((e) => {
 $('pick').onclick = async () => {
   const r = await newpet.pickPhoto();
   if (!r) return;
-  photo = r.path;
   $('thumb').src = r.thumb;
   $('thumb').style.display = 'block';
   $('pick').textContent = 'Change photo…';
@@ -35,7 +33,6 @@ $('close').onclick = () => window.close();
 $('go').onclick = () => {
   show('s-work');
   newpet.start({
-    photo,
     species: $('species').value,
     details: $('details').value,
     name: $('name').value.trim() || 'My pet',

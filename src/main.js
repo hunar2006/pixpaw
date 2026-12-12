@@ -6,7 +6,7 @@ const { Worker } = require('worker_threads');
 const store = require('./settings');
 const { settings, publicSettings } = store;
 const { petsDir, loadPet, slug, claimId, importPack, exportPack } = require('./pets');
-const { createPetWindow, petWindow, say } = require('./windows');
+const { createPetWindow, petWindow, fromWindow, say } = require('./windows');
 const menu = require('./menu');
 const home = require('./home-window');
 const aiJobs = require('./ai-jobs');
@@ -93,17 +93,27 @@ aiJobs.init({ update, setPet, setHidden });
 
 // ---------- pet window ----------
 
-ipcMain.handle('init', () => ({
-  pet: loadPet(settings.pet),
-  settings: publicSettings(),
-  workArea: screen.getPrimaryDisplay().workArea,
-  hat: settings.hat || null,
-  hatGrid: settings.hatGrid || null,
-}));
-ipcMain.handle('idle', () => powerMonitor.getSystemIdleTime());
-ipcMain.handle('cursor', () => screen.getCursorScreenPoint());
-ipcMain.handle('work-area', (_e, x, y) => screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea);
-ipcMain.on('move', (_e, x, y) => {
+const fromPet = (e) => fromWindow(e, petWindow());
+const point = (x, y) => [x, y].every((n) => Number.isFinite(n) && Math.abs(n) <= 1e6);
+ipcMain.handle(
+  'init',
+  (e) =>
+    fromPet(e) && {
+      pet: loadPet(settings.pet),
+      settings: publicSettings(),
+      workArea: screen.getPrimaryDisplay().workArea,
+      hat: settings.hat || null,
+      hatGrid: settings.hatGrid || null,
+    },
+);
+ipcMain.handle('idle', (e) => fromPet(e) && powerMonitor.getSystemIdleTime());
+ipcMain.handle('cursor', (e) => fromPet(e) && screen.getCursorScreenPoint());
+ipcMain.handle(
+  'work-area',
+  (e, x, y) => fromPet(e) && point(x, y) && screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea,
+);
+ipcMain.on('move', (e, x, y) => {
+  if (!fromPet(e) || !point(x, y)) return;
   // setBounds with the same size: setPosition slowly changes the window size at 125%+ scaling
   const win = petWindow();
   const [w, h] = petSize || win.getSize();
@@ -111,22 +121,20 @@ ipcMain.on('move', (_e, x, y) => {
   talk.petMoved();
 });
 let petSize = null; // the size the pet page asked for (reading it back at 125%+ scaling can be off by a pixel)
-ipcMain.on('resize', (_e, w, h) => {
+ipcMain.on('resize', (e, w, h) => {
+  if (!fromPet(e) || ![w, h].every((n) => Number.isInteger(n) && n > 0 && n <= 4096)) return;
   petSize = [Math.round(w), Math.round(h)];
   const win = petWindow();
   const [x, y] = win.getPosition();
   win.setBounds({ x, y, width: Math.round(w), height: Math.round(h) });
 });
-ipcMain.on('ignore', (_e, v) => petWindow().setIgnoreMouseEvents(!!v, { forward: true }));
-ipcMain.on('menu', () => menu.popup(petWindow()));
-ipcMain.on('home-open', () => home.open());
+ipcMain.on('ignore', (e, v) => fromPet(e) && petWindow().setIgnoreMouseEvents(!!v, { forward: true }));
+ipcMain.on('menu', (e) => fromPet(e) && menu.popup(petWindow()));
 
 // every window shows only its own page: no navigating away and no new windows, unless a window says
 // otherwise with its own handler (setup opens the Cloudflare links in the browser)
 app.on('web-contents-created', (_e, wc) => {
-  wc.on('will-navigate', (e, url) => {
-    if (!url.startsWith('file://')) e.preventDefault();
-  });
+  wc.on('will-navigate', (e) => e.preventDefault());
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
 });
 

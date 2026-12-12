@@ -8,7 +8,7 @@ const BUNDLED = path.join(__dirname, '..', 'assets', 'pets');
 const petsDir = () => path.join(app.getPath('userData'), 'pets');
 
 function listPets() {
-  const pets = {};
+  const pets = Object.create(null);
   for (const root of [BUNDLED, petsDir()]) {
     if (!fs.existsSync(root)) continue;
     for (const id of fs.readdirSync(root)) {

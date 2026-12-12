@@ -378,7 +378,12 @@ function cloudflare(creds) {
     refs.forEach((r, i) => form.append(`input_image_${i}`, new Blob([encodePng(r)], { type: 'image/png' }), `ref${i}.png`));
     let res;
     try {
-      res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${creds.token}` }, body: form });
+      res = await fetch(url, {
+        method: 'POST',
+        redirect: 'error',
+        headers: { Authorization: `Bearer ${creds.token}` },
+        body: form,
+      });
     } catch (e) {
       throw new Error(`Couldn't reach Cloudflare (${e.message}). Check your internet connection.`, { cause: e });
     }

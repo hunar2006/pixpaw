@@ -54,6 +54,7 @@ require.cache[require.resolve('electron')] = {
     globalShortcut: { register: () => true },
     screen: { getDisplayMatching: () => display, getAllDisplays: () => [display] },
     shell: {},
+    dialog: {},
     Notification: { isSupported: () => false },
     clipboard: {},
     powerMonitor: { getSystemIdleTime: () => 0, on() {} },
@@ -121,7 +122,7 @@ test.beforeEach(() => {
   keychain = true;
   reply = () => new Promise(() => {}); // hang, unless aborted
   globalThis.fetch = (url, o = {}) => {
-    requests.push({ url: String(url), auth: o.headers?.Authorization, body: String(o.body || '') });
+    requests.push({ url: String(url), auth: o.headers?.Authorization, redirect: o.redirect, body: String(o.body || '') });
     return Promise.race([
       reply(),
       new Promise((_, no) => o.signal.addEventListener('abort', () => no(new DOMException('stopped', 'AbortError')))),
@@ -140,6 +141,10 @@ test.afterEach(() => {
 
 const answer = (text) => async () => Response.json({ choices: [{ message: { content: text } }] });
 
+test('the pet cannot read private cards, model settings or keys', () => {
+  assert.deepEqual(Object.keys(require('../src/settings').publicSettings()).sort(), ['roam', 'size', 'sound']);
+});
+
 test('opening the panel sends nothing', async () => {
   talk.openPanel();
   talk.openPanel({ settings: true });
@@ -156,6 +161,7 @@ test('look sends one screenshot to the chosen host, and later questions do not r
   assert.equal(requests.length, 1);
   assert.equal(requests[0].url, 'https://api.openai.com/v1/chat/completions');
   assert.equal(requests[0].auth, 'Bearer openai-key');
+  assert.equal(requests[0].redirect, 'error');
   assert.ok(requests[0].body.includes(IMAGE));
 
   updates.length = 0;

@@ -66,10 +66,10 @@ function save() {
   } // Windows: antivirus can hold the file for a moment
 }
 
-// what the pet window may see: everything but the keys
+// Keep model settings and the contents of notes, timers and cards out of the pet renderer.
 const publicSettings = () => {
-  const { cfToken, cfAccountId, talkKey, ...rest } = settings;
-  return rest;
+  const { sound, roam, size } = settings;
+  return { sound, roam, size };
 };
 
 // secrets are stored encrypted with the OS keychain: 'enc:<base64>', or 'plain:<text>' when there is none

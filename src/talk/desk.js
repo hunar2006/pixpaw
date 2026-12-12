@@ -3,6 +3,7 @@
 const { BrowserWindow, ipcMain, screen, Notification } = require('electron');
 const path = require('path');
 const store = require('../settings');
+const { fromWindow } = require('../windows');
 const { settings } = store;
 
 const COLORS = ['yellow', 'pink', 'blue', 'green'];
@@ -135,7 +136,7 @@ function init(h) {
   for (const n of settings.talkStickies) openNote(n);
   // a reminder that came due while the app was closed fires a few seconds after start
   for (const r of settings.talkReminders) schedule({ ...r, at: Math.max(r.at, Date.now() + 5000) });
-  ipcMain.on('sticky-close', (_e, id) => removeSticky(String(id)));
+  ipcMain.on('sticky-close', (e, id) => fromWindow(e, notes.get(id)) && removeSticky(id));
 }
 
 module.exports = { init, addSticky, removeSticky, addReminder, cancelReminder, COLORS };

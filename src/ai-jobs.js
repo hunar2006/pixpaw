@@ -7,7 +7,7 @@ const { spawn } = require('child_process');
 const { estimate } = require('./ai');
 const { settings, cfCreds, setCfToken } = require('./settings');
 const { petsDir, slug, claimId } = require('./pets');
-const { say, openSetup, openNewPet, newPetWindow, toNewPet } = require('./windows');
+const { say, openSetup, setupWindow, fromWindow, openNewPet, newPetWindow, toNewPet } = require('./windows');
 
 const AI_SCRIPT = path.join(__dirname, '..', 'ai', 'pixpaw_ai.py');
 let aiJob = null,
@@ -53,27 +53,44 @@ function startLocalJob(opts, dir, progress, done, fail) {
 }
 
 function init({ update, setPet, setHidden }) {
-  ipcMain.handle('cf-current', () => ({ accountId: settings.cfAccountId, hasToken: !!settings.cfToken }));
-  ipcMain.handle('cf-save', (_e, accountId, token) => {
+  const selectedPhotos = new WeakMap();
+  ipcMain.handle(
+    'cf-current',
+    (e) => fromWindow(e, setupWindow()) && { accountId: settings.cfAccountId, hasToken: !!settings.cfToken },
+  );
+  ipcMain.handle('cf-save', (e, accountId, token) => {
+    if (!fromWindow(e, setupWindow())) return { ok: false };
+    if (typeof accountId !== 'string' || !/^[0-9a-f]{32}$/i.test(accountId) || typeof token !== 'string')
+      return { ok: false, error: 'Check the account ID and token.' };
     if (!token && !settings.cfToken) return { ok: false, error: 'Paste your API token.' };
+    try {
+      if (token) setCfToken(token);
+    } catch {
+      return { ok: false, error: 'Could not save the key. Unlock your keychain and try again.' };
+    }
     settings.cfAccountId = accountId;
-    if (token) setCfToken(token);
     update({ aiBackend: 'cloudflare' });
     say('ready to draw!');
     return { ok: true };
   });
 
-  ipcMain.handle('np-estimates', () => ({ backend: settings.aiBackend, high: estimate('high'), standard: estimate('standard') }));
-  ipcMain.handle('np-pick-photo', async () => {
+  ipcMain.handle(
+    'np-estimates',
+    (e) =>
+      fromWindow(e, newPetWindow()) && { backend: settings.aiBackend, high: estimate('high'), standard: estimate('standard') },
+  );
+  ipcMain.handle('np-pick-photo', async (e) => {
+    if (!fromWindow(e, newPetWindow())) return null;
     const r = await dialog.showOpenDialog(newPetWindow(), {
       title: 'Pick one clear photo of your pet',
       filters: [{ name: 'Photos', extensions: ['jpg', 'jpeg', 'png'] }],
       properties: ['openFile'],
     });
-    if (r.canceled || !r.filePaths[0]) return null;
+    if (r.canceled || !r.filePaths[0] || !fromWindow(e, newPetWindow())) return null;
     const file = r.filePaths[0];
     const thumb = nativeImage.createFromPath(file).resize({ width: 160 }).toDataURL();
-    return { path: file, thumb, name: path.basename(file, path.extname(file)).replace(/[_-]+/g, ' ').slice(0, 40) };
+    selectedPhotos.set(e.sender, file);
+    return { thumb, name: path.basename(file, path.extname(file)).replace(/[_-]+/g, ' ').slice(0, 40) };
   });
   // the worker waits for exactly one answer per pick: send it once, even on a double click or a closed window
   const answerPick = (index) => {
@@ -83,7 +100,23 @@ function init({ update, setPet, setHidden }) {
     }
   };
 
-  ipcMain.on('np-start', (_e, opts) => {
+  ipcMain.on('np-start', (e, opts) => {
+    if (!fromWindow(e, newPetWindow())) return;
+    // Only use the file the user picked in this window. Never accept a renderer supplied path.
+    const photo = selectedPhotos.get(e.sender);
+    if (
+      !photo ||
+      !['standard', 'high'].includes(opts?.quality) ||
+      ![opts.name, opts.species, opts.details].every((v) => typeof v === 'string' && !v.includes('\0'))
+    )
+      return toNewPet('error', 'Choose a photo and try again.');
+    opts = {
+      photo,
+      name: opts.name.slice(0, 80),
+      species: opts.species.slice(0, 80),
+      details: opts.details.slice(0, 1000),
+      quality: opts.quality,
+    };
     if (aiBusy) return toNewPet('error', 'Already drawing a pet. Wait for it to finish.');
     const local = settings.aiBackend === 'local';
     const creds = cfCreds();
@@ -114,7 +147,7 @@ function init({ update, setPet, setHidden }) {
       if (ended) return;
       end();
       setPet(id);
-      say('ta-da!');
+      say('tada!');
       toNewPet('done');
     };
     const progress = (p) => {
@@ -152,7 +185,10 @@ function init({ update, setPet, setHidden }) {
     worker.once('error', (e) => fail(e.message));
     worker.once('exit', (code) => fail(`The drawing stopped unexpectedly (exit code ${code}).`));
   });
-  ipcMain.on('np-picked', (_e, index) => answerPick(index));
+  ipcMain.on(
+    'np-picked',
+    (e, index) => fromWindow(e, newPetWindow()) && Number.isInteger(index) && index >= 0 && answerPick(index),
+  );
 }
 
 function newAiPet() {

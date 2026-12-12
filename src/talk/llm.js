@@ -158,6 +158,8 @@ async function streamOpenAI({ provider, baseUrl, apiKey, model, messages, signal
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
   const res = await fetch(url, {
     method: 'POST',
+    // A 307 or 308 would forward the whole conversation, including any screenshot.
+    redirect: 'error',
     headers,
     signal,
     body: JSON.stringify({ model, messages, stream: true, temperature: 0.3, max_tokens: 2000, ...PROVIDERS[provider]?.extra }),

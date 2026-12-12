@@ -107,6 +107,7 @@ module.exports = {
   fromWindow,
   say,
   openSetup,
+  setupWindow: () => setupWin,
   openNewPet,
   newPetWindow,
   toNewPet,
