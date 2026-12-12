@@ -23,16 +23,22 @@ function used(node, out = []) {
 // correct inline Stack can corrupt commas in the user's strings.
 function finishAnswer(source, result) {
   const { meta } = result;
-  if (!result.root || meta.errors.length || meta.orphaned?.length || meta.unresolved.length) {
-    const fixed = fixRoot(meta.errors.length ? fixArgs(source) : source);
+  const badRoot = !result.root || result.root.typeName !== 'Stack';
+  if (badRoot || meta.errors.length || meta.orphaned?.length || meta.unresolved.length) {
+    const pre = badRoot || meta.errors.length || meta.unresolved.length ? fixArgs(source) : source;
+    const fixed = fixRoot(pre);
     if (fixed !== source) {
       const candidate = createParser(schema, 'Stack').parse(fixed);
-      if (
+      const curOrph = meta.orphaned?.length || 0;
+      const candOrph = candidate.meta.orphaned?.length || 0;
+      const ok =
         candidate.root &&
-        candidate.meta.errors.length <= meta.errors.length &&
-        candidate.meta.unresolved.length <= meta.unresolved.length
-      )
-        return { source: fixed, result: candidate };
+        (!result.root ||
+          (candidate.meta.errors.length <= meta.errors.length &&
+            candidate.meta.unresolved.length <= meta.unresolved.length &&
+            candOrph <= curOrph &&
+            (result.root.typeName !== 'Stack' || candidate.root.typeName === 'Stack')));
+      if (ok) return { source: fixed, result: candidate };
     }
   }
   return { source, result };
