@@ -3,7 +3,7 @@
 // and thrown, and every so often the cat walks over and knocks one off the screen, like a cat does.
 const { BrowserWindow, ipcMain, screen, powerMonitor } = require('electron');
 const path = require('path');
-const { fromWindow, petWindow } = require('../windows');
+const { fromWindow, petWindow, onDesktop } = require('../windows');
 
 const GRAVITY = 2600; // px/s²
 const MAX_TOYS = 6;
@@ -79,13 +79,11 @@ function spawn({ root, states, rect }, wa) {
       backgroundThrottling: false,
     },
   });
-  t.win.setAlwaysOnTop(true, 'screen-saver');
+  t.win.setAlwaysOnTop(true, process.platform === 'darwin' ? 'floating' : 'screen-saver');
   t.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   t.win.webContents.on('will-navigate', (e) => e.preventDefault());
   t.win.loadFile(path.join(__dirname, '..', 'toy.html'), { query: { id } });
-  t.win.once('ready-to-show', () => {
-    if (t.win.isDestroyed()) return;
-    t.win.showInactive();
+  onDesktop(t.win, () => {
     t.win.moveTop();
     hooks.raisePet(); // the cat stays in front of its toys
   });

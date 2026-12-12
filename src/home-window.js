@@ -175,12 +175,12 @@ function init(a) {
           petAct(
             arg === 'none'
               ? { wear: 'none', say: 'hat off!', secs: 2 }
-              : { wear: arg, anim: 'smile', say: 'how do I look?', secs: 2.5, sound: 'smile' },
+              : { wear: arg, anim: 'smile', say: 'how do i look?', secs: 2.5, sound: 'smile' },
           );
         return;
       case 'hide':
         win.close();
-        setHidden(true);
+        setHidden(!settings.hidden);
         return;
       case 'talk':
         win.close();

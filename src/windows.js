@@ -6,6 +6,31 @@ const { settings } = store;
 
 let win, setupWin, newPetWin;
 
+// Only ready desktop windows take part. Closing a card removes it permanently.
+// Hiding leaves timers, notes and checklists intact and lets users clear a presentation in one click.
+const desktop = new Map();
+function onDesktop(w, onShow) {
+  w.once('closed', () => desktop.delete(w));
+  w.once('ready-to-show', () => {
+    if (w.isDestroyed()) return;
+    const show = () => {
+      w.showInactive();
+      onShow?.();
+    };
+    desktop.set(w, show);
+    if (!settings.hidden) show();
+  });
+}
+
+function refreshDesktop() {
+  for (const [w, show] of desktop) {
+    if (w.isDestroyed()) continue;
+    if (settings.hidden) w.hide();
+    else show();
+  }
+  if (!settings.hidden && desktop.has(win)) win.moveTop();
+}
+
 function createPetWindow() {
   win = new BrowserWindow({
     width: 200,
@@ -23,17 +48,16 @@ function createPetWindow() {
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      backgroundThrottling: false,
+      sandbox: true,
+      contextIsolation: true,
       autoplayPolicy: 'no-user-gesture-required',
     },
   });
-  win.setAlwaysOnTop(true, 'screen-saver');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  win.setAlwaysOnTop(true, process.platform === 'darwin' ? 'floating' : 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, 'index.html'));
-  win.once('ready-to-show', () => {
-    if (!settings.hidden) win.showInactive();
-  });
+  onDesktop(win);
   return win;
 }
 
@@ -103,6 +127,8 @@ const toNewPet = (channel, v) => newPetWindow()?.webContents.send(`np-${channel}
 module.exports = {
   petAct,
   createPetWindow,
+  onDesktop,
+  refreshDesktop,
   petWindow,
   fromWindow,
   say,

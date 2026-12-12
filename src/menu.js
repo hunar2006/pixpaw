@@ -19,7 +19,7 @@ function menuTemplate() {
     { label: 'Ask me anything…', ...(key ? { accelerator: key, registerAccelerator: false } : {}), click: talk },
     { label: 'Pets and settings…', click: openHome },
     { type: 'separator' },
-    { label: settings.hidden ? 'Show pet' : 'Hide pet', click: () => setHidden(!settings.hidden) },
+    { label: settings.hidden ? 'Show all' : 'Hide all', click: () => setHidden(!settings.hidden) },
     { label: 'Quit', click: () => app.quit() },
   ];
 }
@@ -42,9 +42,9 @@ function refreshTray() {
   if (!tray) {
     tray = new Tray(trayIcon());
     tray.setToolTip('Pixpaw');
-    // left click: talk to the pet (bring it back first if it was hidden)
+    // One click restores the desktop without stealing focus. The next opens Talk.
     tray.on('click', () => {
-      if (settings.hidden) actions.setHidden(false);
+      if (settings.hidden) return actions.setHidden(false);
       actions.talk();
     });
   } else tray.setImage(trayIcon());

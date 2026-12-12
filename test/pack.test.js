@@ -14,6 +14,30 @@ test('the bundled kitten is a valid pack', () => {
   assert.deepEqual(pngSize(path.join(KITTEN, 'sheet.png')), { w: 512, h: 704 });
 });
 
+test('the drawn pets have one hat position inside each animation frame', () => {
+  const dir = path.dirname(KITTEN);
+  for (const id of fs.readdirSync(dir)) {
+    if (id === 'kitten' || !fs.statSync(path.join(dir, id)).isDirectory()) continue;
+    const { cell, hat, animations } = readPack(path.join(dir, id));
+    assert.ok(Number.isInteger(hat.s) && hat.s >= 1 && hat.s <= Math.ceil(cell / 32), id);
+    for (const [anim, { frames }] of Object.entries(animations)) {
+      const points = hat.frames[anim];
+      assert.equal(points.length, frames, id + ' ' + anim);
+      for (const point of points)
+        assert.ok(point.length === 2 && point.every((n) => Number.isInteger(n) && n >= 0 && n < cell), id + ' ' + anim);
+    }
+    if (id === 'clover') {
+      assert.deepEqual(hat.frames.smile[2], [41, 20]);
+      assert.deepEqual(hat.frames.cry[4], [42, 22]);
+    }
+    if (id === 'mango')
+      assert.deepEqual(
+        hat.frames.sleep.map(([x]) => x),
+        [44, 44, 44, 44],
+      );
+  }
+});
+
 const broken = {
   'no idle animation': [(m) => delete m.animations.idle, /idle/],
   'no animations': [(m) => delete m.animations, /animations/],

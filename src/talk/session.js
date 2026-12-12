@@ -215,7 +215,9 @@ function showPanel(opts = {}) {
   setTimeout(() => alive(panel) && panel.isVisible() && !panel.isFocused() && panel.focus(), 200); // electron#2867
 }
 
+let onOpen;
 function openPanel(opts = {}) {
+  onOpen?.();
   buildPanel();
   pendingOpts = opts;
   if (panelReady) showPanel(opts);
@@ -224,6 +226,7 @@ function openPanel(opts = {}) {
 }
 
 function closePanel() {
+  showWhenReady = false;
   current?.abort();
   testing?.abort();
   act({ say: '', secs: 0 }); // clear a leftover "hmm..."
@@ -481,7 +484,8 @@ function friendlyError(e, cfg) {
 
 // ---------- wiring ----------
 
-function init() {
+function init(options = {}) {
+  onOpen = options.onOpen;
   ipcMain.on('talk-toggle', (e) => fromWindow(e, petWindow()) && togglePanel());
   ipcMain.on('talk-close', (e) => fromWindow(e, panel) && closePanel());
   ipcMain.on('talk-inspect', (e, on) => {

@@ -7,7 +7,7 @@ const DEFAULTS = {
   pet: 'mango',
   size: 3,
   roam: true,
-  sound: true,
+  sound: false,
   hidden: false,
   aiBackend: 'cloudflare',
   cfAccountId: '',
@@ -22,7 +22,7 @@ const DEFAULTS = {
   talkReminders: [], // { id, at, text }
   talkToys: [], // cards dropped on the desktop: { root, states, rect }
   talkPinned: [], // timers pinned at the top of the Talk panel: { label, endsAt, total }
-  talkGreet: true, // once a day: 'morning! plan the day?' and 'wind down with me?'
+  talkGreet: false, // once a day: 'morning! plan the day?' and 'wind down with me?'
   talkGreeted: {}, // slot -> the day it last said it
   hat: null, // the hat the pet has on: a name, or 'custom' with hatGrid rows
   hatGrid: null,

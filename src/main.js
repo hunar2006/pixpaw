@@ -6,7 +6,7 @@ const { Worker } = require('worker_threads');
 const store = require('./settings');
 const { settings, publicSettings } = store;
 const { petsDir, loadPet, slug, claimId, importPack, exportPack } = require('./pets');
-const { createPetWindow, petWindow, fromWindow, say } = require('./windows');
+const { createPetWindow, petWindow, fromWindow, refreshDesktop, say } = require('./windows');
 const menu = require('./menu');
 const home = require('./home-window');
 const aiJobs = require('./ai-jobs');
@@ -37,10 +37,9 @@ function setPet(id) {
 function setHidden(hidden) {
   settings.hidden = hidden;
   store.save();
-  if (hidden) {
-    petWindow().hide();
-    talk.closePanel();
-  } else petWindow().showInactive();
+  if (hidden) talk.closePanel();
+  refreshDesktop();
+  home.push();
   menu.refreshTray();
 }
 
@@ -142,21 +141,23 @@ app.whenReady().then(() => {
   if (process.platform === 'darwin') app.dock?.hide();
   store.load();
   createPetWindow();
-  talk.init();
-  menu.refreshTray(); // after talk.init, so the menu shows the shortcut that registered
-  // first launch: tell people how to talk to the pet, once
-  if (!settings.welcomed) {
-    const key = (talk.hotkeyLabel() || '').replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl');
-    setTimeout(() => {
-      petWindow().webContents.send('act', {
-        say: key ? `double click me! (${key})` : 'double click me!',
-        secs: 7,
-        anim: 'wave',
-        sound: 'wave',
-      });
-      update({ welcomed: true });
-    }, 2500);
-  }
+  let greeted = settings.welcomed;
+  const welcome = (hint) => {
+    const w = petWindow();
+    if (greeted || !w || w.isDestroyed() || (hint && !w.isVisible())) return;
+    greeted = true;
+    if (hint) w.webContents.send('act', { say: 'double click to talk!', secs: 7, anim: 'wave' });
+    update({ welcomed: true });
+  };
+  talk.init({
+    onOpen: () => {
+      if (settings.hidden) setHidden(false);
+      welcome(false);
+    },
+  });
+  menu.refreshTray();
+  // Start the hint only once the pet is visible. Never interrupt an early conversation.
+  if (!greeted) petWindow().once('show', () => setTimeout(() => welcome(true), 1400));
   // floor and walls come from the display the pet is on; a removed display moves it to one that's left
   const sendWorkArea = () =>
     petWindow().webContents.send('work-area', screen.getDisplayMatching(petWindow().getBounds()).workArea);

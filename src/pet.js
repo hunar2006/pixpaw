@@ -2,10 +2,8 @@
 const BUBBLE_H = 36;
 const NAP_AFTER = 300; // seconds without mouse/keyboard input
 const SAY = {
-  random: ['hi!', 'hehe', ':3', '<3', 'pet me', 'snack?', '!!'],
   wave: ['hi!', 'hello!', 'o/'],
   smile: ['hehe', '<3', ':3'],
-  cry: ['waah', ';_;', 'mean!'],
 };
 
 const c = document.getElementById('c');
@@ -91,8 +89,9 @@ function drawHat(cell, frameKey, anim, f, flip) {
 // the brim's center point, facing right, and the hat's pixel size
 function anchoredHat(cell, grid, anim, f, flip) {
   const a = pet.hat?.frames?.[anim]?.[f];
-  if (!Array.isArray(a)) return null;
-  const s = pet.hat.s || 1;
+  if (!Array.isArray(a) || a.length !== 2 || !a.every((n) => Number.isInteger(n) && n >= 0 && n < cell)) return null;
+  const s = pet.hat.s ?? 1;
+  if (!Number.isInteger(s) || s < 1 || s > Math.ceil(cell / 32)) return null;
   const w = Math.max(...grid.map((r) => r.length)) * s,
     h = grid.length * s;
   const side = hat === 'bow' || hat === 'flower'; // these sit to one side of the head, not on top
@@ -244,10 +243,14 @@ async function start() {
     if (!s.roam && state === 'walk') setState('idle', 2);
   });
   api.on('pet', (p) => setPet(p));
-  api.on('platforms', (list) => (platforms = Array.isArray(list) ? list : []));
+  api.on('platforms', (list) => {
+    platforms = Array.isArray(list) ? list : [];
+    wake();
+  });
   api.on('say', (t) => (typeof t === 'string' ? say(t, 2.5) : say(t.text, t.secs)));
   // Pixpaw Talk asks the pet to react: { say, secs, anim, sound, hold }
   api.on('act', (a) => {
+    wake();
     if ('hold' in a) {
       held = !!a.hold;
       if (held && state === 'walk') setState('sit', 3);
@@ -286,13 +289,33 @@ async function start() {
   api.on('work-area', (a) => {
     area = a;
     clampX();
+    wake();
   });
 
   setupBattery();
-  let last = performance.now();
+  startAnimation();
+}
+
+// A sitting or sleeping pet animates at only a few frames per second. Wait between
+// poses, but wake immediately for input, new cards, and streamed hat pixels.
+let wake = () => {};
+function startAnimation() {
+  let last = performance.now(),
+    waiting = null;
+  const resting = () => state === 'idle' || state === 'sit' || state === 'sleep';
   const loop = (now) => {
-    tick(Math.min(0.05, (now - last) / 1000));
+    const dt = Math.max(0, (now - last) / 1000);
     last = now;
+    tick(Math.min(resting() ? 0.25 : 0.05, dt));
+    if (!resting()) return requestAnimationFrame(loop);
+    const fps = (pet.animations[anim] || pet.animations.idle).fps;
+    const untilFrame = ((1 - ((animT * fps) % 1)) * 1000) / fps;
+    waiting = setTimeout(wake, Math.min(180, Math.max(0, untilFrame - 10)));
+  };
+  wake = () => {
+    if (waiting === null) return;
+    clearTimeout(waiting);
+    waiting = null;
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -335,6 +358,7 @@ function setPet(p) {
 }
 
 function layout() {
+  wake();
   // sizes are tuned for 64px pets; bigger frames (high quality, 96px) get the nearest whole number scale
   const cell = pet.cell,
     size = cell * Math.max(1, Math.round((64 * settings.size) / cell));
@@ -364,6 +388,7 @@ function play(name) {
 function setState(s, t = 0) {
   state = s;
   timer = t;
+  wake();
   fixedFrame = null;
 }
 
@@ -376,7 +401,6 @@ function pickNext() {
   } else if (r < 0.75) setState('sit', rand(4, 10));
   else if (r < 0.85) setState('play', rand(1.5, 3));
   else setState('idle', rand(3, 6));
-  if (Math.random() < 0.02) say(pick(SAY.random)); // now and then, not every minute
 }
 
 function react() {
@@ -386,7 +410,7 @@ function react() {
     setState('idle', 2);
     return;
   }
-  const r = pick(['wave', 'smile', 'cry']);
+  const r = pick(['wave', 'smile']);
   const a = pet.animations[r];
   play(r);
   setState('react', a ? (a.frames / a.fps) * 2 : 1.5);
@@ -642,7 +666,7 @@ function draw(dt) {
   const cell = pet.cell;
   // sheets face right; flip when walking left (manifest can say facing: "left")
   const flip = (pet.facing === 'left' ? -dir : dir) < 0;
-  const key = `${pet.cell}:${anim}:${f}:${flip}:${hat === 'custom' ? customHat.join('') : hat}`;
+  const key = `${pet.cell}:${anim}:${f}:${flip}:${hat === 'custom' ? customHat.join('/') : hat}`;
   // same picture as last frame: leave the canvas alone (the pet runs all day; redrawing 60 times a second costs battery)
   if (key === lastDrawn) return placeBubble(key);
   lastDrawn = key;
@@ -659,6 +683,7 @@ function draw(dt) {
 }
 
 function say(text, secs = 1.6) {
+  wake();
   bubble.textContent = text;
   bubble.style.display = 'block';
   bubbleAt = -1; // place it on the next frame
@@ -703,17 +728,19 @@ async function pointerAt(e) {
   return { x: e.screenX, y: e.screenY };
 }
 
+let tap;
 c.addEventListener('pointerdown', async (e) => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || drag) return;
+  clearTimeout(tap);
   c.setPointerCapture(e.pointerId);
-  const d = { ox: 0, oy: 0, sx: 0, sy: 0, moved: false, ready: false };
+  const d = { pointerId: e.pointerId, ox: 0, oy: 0, sx: 0, sy: 0, moved: false, ready: false };
   drag = d;
   const p = await pointerAt(e);
   Object.assign(d, { ox: p.x - x, oy: p.y - y, sx: p.x, sy: p.y, ready: true });
 });
 
 c.addEventListener('pointermove', async (e) => {
-  if (!drag) return;
+  if (!drag || drag.pointerId !== e.pointerId) return;
   const d = drag;
   const p = await pointerAt(e);
   if (drag !== d || !d.ready) return; // let go while we were asking, or the press isn't placed yet
@@ -728,19 +755,31 @@ c.addEventListener('pointermove', async (e) => {
   }
 });
 
-c.addEventListener('pointerup', async () => {
+async function release(e) {
   const d = drag;
+  if (!d || d.pointerId !== e.pointerId) return;
   drag = null;
-  if (!d) return;
-  if (!d.moved) return react();
-  area = await api.workArea(x + W / 2, y + H);
+  if (!d.moved) {
+    // Let a double click open Talk without two extra greetings and chirps.
+    if (e.type === 'pointerup')
+      tap = setTimeout(() => {
+        if (!drag && !held) react();
+      }, 260);
+    return;
+  }
+  const next = await api.workArea(x + W / 2, y + H);
+  if (drag || !next) return;
+  area = next;
   clampX();
   vy = 0;
   setState('fall');
+}
+c.addEventListener('pointerup', release);
+c.addEventListener('lostpointercapture', release);
+c.addEventListener('dblclick', () => {
+  clearTimeout(tap);
+  api.talk();
 });
-
-// double click: open the talk panel
-c.addEventListener('dblclick', () => api.talk());
 
 c.addEventListener('contextmenu', (e) => {
   e.preventDefault();
@@ -751,7 +790,7 @@ c.addEventListener('contextmenu', (e) => {
 
 let actx;
 function sound(kind) {
-  if (!settings.sound) return;
+  if (!settings.sound || document.hidden) return;
   try {
     actx = actx || new AudioContext();
     const notes = {

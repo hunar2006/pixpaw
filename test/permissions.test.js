@@ -35,6 +35,8 @@ class FakeWindow extends EventEmitter {
   isFocused = () => true;
   getBounds = () => ({ x: 100, y: 600, width: 200, height: 230 });
   show = () => (this.visible = true);
+  showInactive = this.show;
+  moveTop() {}
   hide = () => (this.visible = false);
   setBounds() {}
   setAlwaysOnTop() {}
@@ -143,6 +145,25 @@ const answer = (text) => async () => Response.json({ choices: [{ message: { cont
 
 test('the pet cannot read private cards, model settings or keys', () => {
   assert.deepEqual(Object.keys(require('../src/settings').publicSettings()).sort(), ['roam', 'size', 'sound']);
+});
+
+test('hide all covers late windows and restores only the ones still open', () => {
+  const note = new FakeWindow(),
+    card = new FakeWindow();
+  windows.onDesktop(note);
+  windows.onDesktop(card);
+  pet.emit('ready-to-show');
+  note.emit('ready-to-show');
+  assert.ok(pet.visible && note.visible);
+  settings.hidden = true;
+  windows.refreshDesktop();
+  card.emit('ready-to-show');
+  assert.ok(!pet.visible && !note.visible && !card.visible);
+  note.emit('closed');
+  settings.hidden = false;
+  windows.refreshDesktop();
+  assert.ok(pet.visible && card.visible && !note.visible);
+  card.emit('closed');
 });
 
 test('opening the panel sends nothing', async () => {

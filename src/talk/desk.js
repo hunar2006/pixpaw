@@ -3,7 +3,7 @@
 const { BrowserWindow, ipcMain, screen, Notification } = require('electron');
 const path = require('path');
 const store = require('../settings');
-const { fromWindow } = require('../windows');
+const { fromWindow, onDesktop } = require('../windows');
 const { settings } = store;
 
 const COLORS = ['yellow', 'pink', 'blue', 'green'];
@@ -53,11 +53,7 @@ function openNote(n) {
     saveSoon = setTimeout(() => store.save(), 500); // not on every move: antivirus can hold the file on Windows
   });
   win.on('closed', () => notes.delete(n.id));
-  win.once('ready-to-show', () => {
-    if (win.isDestroyed()) return;
-    win.showInactive();
-    win.moveTop();
-  });
+  onDesktop(win, () => win.moveTop());
   notes.set(n.id, win);
 }
 

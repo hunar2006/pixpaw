@@ -56,6 +56,7 @@ function drawState(s) {
   $('roam').checked = s.roam;
   $('sound').checked = s.sound;
   $('greet').checked = s.greet;
+  document.querySelector('[data-do="hide"]').textContent = s.hidden ? 'show all' : 'hide all';
   $('login').checked = s.login;
   $('login-row').hidden = s.platform === 'linux';
   $('login-label').textContent = s.platform === 'darwin' ? 'Open at login' : 'Start with Windows';
