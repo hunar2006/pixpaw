@@ -5,15 +5,18 @@
 #body {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 10px;
   gap: 12px;
 }
 .pets {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  /* minmax(0, ...): a long pet name can't stretch a column (it gets cut with an ellipsis instead) */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
 }
 .pet {
+  min-width: 0;
   -webkit-app-region: no-drag;
   display: flex;
   flex-direction: column;
