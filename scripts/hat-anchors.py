@@ -32,8 +32,16 @@ HEADS = {
     'chill': (43, 27, 24),
 }
 
+# frames the tracker gets wrong, set by hand after looking at every frame with a hat on: (anim, frame) -> [x, y]
+# Clover's leap and its sobbing frame fold the ears over the head, so the idle head's outline matches somewhere
+# else; Mango curls up to sleep with its head turned, and the outline match lands on its back
+FIXES = {
+    'clover': {('smile', 2): [41, 20], ('cry', 4): [42, 22]},
+    'mango': {('sleep', 0): [44, 39], ('sleep', 1): [44, 40], ('sleep', 2): [44, 41], ('sleep', 3): [44, 40]},
+}
 
-def track(pack, head):
+
+def track(pack, head, fixes=None):
     man = json.load(open(os.path.join(pack, 'manifest.json')))
     sheet = Image.open(os.path.join(pack, 'sheet.png')).convert('RGBA')
     c = man['cell']
@@ -84,6 +92,8 @@ def track(pack, head):
                     at = at2
             out.setdefault(name, []).append([int(at[0]), int(at[1])])
             prev = at
+    for (name, f), at in (fixes or {}).items():
+        out[name][f] = at
     man['hat'] = {'w': w, 's': 1 if w < 26 else 2, 'frames': out}
     json.dump(man, open(os.path.join(pack, 'manifest.json'), 'w'), indent=2)
     return out
@@ -92,5 +102,5 @@ def track(pack, head):
 if __name__ == '__main__':
     names = sys.argv[1:] or list(HEADS)
     for n in names:
-        out = track(os.path.join(ROOT, n), HEADS[n])
+        out = track(os.path.join(ROOT, n), HEADS[n], FIXES.get(n))
         print(n, {k: v[:3] for k, v in list(out.items())[:4]})

@@ -72,7 +72,7 @@ function drawHat(cell, frameKey, anim, f, flip) {
   if (!grid) return;
   let at = hatCache.get(frameKey);
   if (at === undefined) {
-    at = anchoredHat(cell, grid, anim, f, flip) || placeHat(cell, grid);
+    at = anchoredHat(cell, grid, anim, f, flip) || placeHat(cell, grid, flip);
     if (hatCache.size > 400) hatCache.clear();
     hatCache.set(frameKey, at);
   }
@@ -100,13 +100,51 @@ function anchoredHat(cell, grid, anim, f, flip) {
   return { x0: Math.round(cx - w / 2), y0: a[1] - h + s + (side ? 2 * s : 0), s };
 }
 
-// any other pack: find the head from the pixels of this frame
-function placeHat(cell, grid) {
-  // find the top of the head in this frame: the first opaque row with body below it and no gap (so a floating
-  // heart or sparkle above the head doesn't count), then center on the opaque pixels a few rows down
+// any other pack (photo pets): find the head from the pixels of this frame. One hat size for the whole pack,
+// measured on the standing idle frame, so the hat doesn't grow and shrink as the body changes shape
+let hatScale = 0;
+function placeHat(cell, grid, flip) {
   const img = ctx.getImageData(0, 0, cell, cell).data;
+  let xa = cell,
+    xb = -1,
+    ya = cell,
+    yb = -1;
+  for (let y = 0; y < cell; y++)
+    for (let x = 0; x < cell; x++)
+      if (img[(y * cell + x) * 4 + 3] > 0) {
+        xa = Math.min(xa, x);
+        xb = Math.max(xb, x);
+        ya = Math.min(ya, y);
+        yb = Math.max(yb, y);
+      }
+  if (xb < 0) return null;
+  // lying down or curled up (much wider than tall): the top of the body is its back, and the head is at the end
+  // it faces, so only look at that half (a tail sticking up at the other end doesn't count either)
+  if (xb - xa > (yb - ya) * 1.4) {
+    const facesRight = (pet.facing === 'left') === flip;
+    const half = Math.round((xb - xa + 1) / 2);
+    if (facesRight) xa = xb + 1 - half;
+    else xb = xa + half - 1;
+  }
+  const head = findHead(img, cell, xa, xb + 1);
+  if (!head) return null;
+  const s = hatScale || Math.max(1, Math.floor(head.width / 13)); // scale with the head, not the cell
+  const w = Math.max(...grid.map((r) => r.length)) * s,
+    h = grid.length * s;
+  const side = hat === 'bow' || hat === 'flower';
+  const x0 = Math.round(head.cx - w / 2) + (side ? (flip ? -4 : 4) * s : 0);
+  const y0 = Math.max(0, head.crown - h + s) + s * (side ? 3 : 1);
+  return { x0, y0, s };
+}
+
+// the head in one frame's pixels (RGBA, cell x cell), looking only at columns xa..xb-1:
+// { crown: the row the hat sits on, cx: its center, width: the head's width }, or null
+function findHead(img, cell, xa = 0, xb = cell) {
+  const on = (x, y) => img[(y * cell + x) * 4 + 3] > 0;
+  // the top of the head: the first opaque row with body below it and no gap (so a floating heart or sparkle
+  // above the head doesn't count)
   const rowHas = Array.from({ length: cell }, (_, y) => {
-    for (let x = 0; x < cell; x++) if (img[(y * cell + x) * 4 + 3] > 0) return true;
+    for (let x = xa; x < xb; x++) if (on(x, y)) return true;
     return false;
   });
   const run = Math.min(10, Math.floor(cell / 6));
@@ -117,10 +155,10 @@ function placeHat(cell, grid) {
   const widest = (y) => {
     let best = [0, 0],
       start = -1;
-    for (let x = 0; x <= cell; x++) {
-      const on = x < cell && img[(y * cell + x) * 4 + 3] > 0;
-      if (on && start < 0) start = x;
-      if (!on && start >= 0) {
+    for (let x = xa; x <= xb; x++) {
+      const o = x < xb && on(x, y);
+      if (o && start < 0) start = x;
+      if (!o && start >= 0) {
         if (x - start > best[1]) best = [start, x - start];
         start = -1;
       }
@@ -131,11 +169,12 @@ function placeHat(cell, grid) {
   const widths = [];
   // look only at the head (the first dozen rows): further down a walking cat's back is wider than its skull
   for (let y = top; y < Math.min(cell, top + 12); y++) widths.push(widest(y)[1]);
+  const width = Math.max(...widths);
   const crown =
     top +
     Math.max(
       0,
-      widths.findIndex((n) => n >= Math.max(...widths) * 0.5),
+      widths.findIndex((n) => n >= width * 0.5),
     );
   let sum = 0,
     n = 0;
@@ -146,13 +185,15 @@ function placeHat(cell, grid) {
       n++;
     }
   }
-  if (!n) return null;
-  const s = Math.max(1, Math.round(Math.max(...widths) / 13)); // scale with the head, not the cell
-  const w = Math.max(...grid.map((r) => r.length)) * s,
-    h = grid.length * s;
-  const x0 = Math.round(sum / n - w / 2) + (hat === 'bow' || hat === 'flower' ? 4 * s : 0);
-  const y0 = Math.max(0, crown - h + s) + s * (hat === 'bow' || hat === 'flower' ? 3 : 1);
-  return { x0, y0, s };
+  return n ? { crown, cx: sum / n, width } : null;
+}
+
+// the hat size for a pack without anchors, from its idle frame's pixels
+function measureHatScale(img, cell) {
+  const head = findHead(img, cell);
+  // like scripts/hat-anchors.py: 1 sheet pixel per hat pixel on a 64 pixel pet, more only on bigger frames with
+  // a big head (the measured width takes in ears and cheeks, so it runs wide)
+  hatScale = head ? Math.max(1, Math.min(Math.floor(head.width / 13), Math.round(cell / 64))) : 0;
 }
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -554,6 +595,7 @@ function measureHead() {
   headTop = 0;
   outer: for (; headTop < pet.cell; headTop++)
     for (let x = 0; x < pet.cell; x++) if (d[(headTop * pet.cell + x) * 4 + 3] > 0) break outer;
+  measureHatScale(d, pet.cell);
   // a new pet: everything cached about the last one's frames goes
   bubbleAt = headSent = -1;
   topCache = new Map();
