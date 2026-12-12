@@ -2,12 +2,15 @@
 // an existing credential to the new destination.
 const { PROVIDERS } = require('./llm');
 
+// the panel sends strings; anything else counts as left blank
+const text = (v) => (typeof v === 'string' ? v.trim() : '');
+
 function resolveConfig(input, saved, getKey) {
   const provider = input?.provider;
   if (typeof provider !== 'string' || !Object.hasOwn(PROVIDERS, provider)) return { error: 'Pick a provider.' };
   const d = PROVIDERS[provider];
-  const baseUrl = provider === 'demo' ? '' : (String(input.baseUrl || '').trim() || d.baseUrl).replace(/\/+$/, '');
-  const model = provider === 'demo' ? '' : String(input.model || '').trim() || d.model;
+  const baseUrl = provider === 'demo' ? '' : (text(input.baseUrl) || d.baseUrl).replace(/\/+$/, '');
+  const model = provider === 'demo' ? '' : text(input.model) || d.model;
   if (provider !== 'demo') {
     let url;
     try {
@@ -20,7 +23,7 @@ function resolveConfig(input, saved, getKey) {
     if (!model) return { error: 'Type a model name.' };
   }
   const reuse = provider === saved.talkProvider && baseUrl === (saved.talkBaseUrl || d.baseUrl).replace(/\/+$/, '');
-  const apiKey = d.noKey ? '' : String(input.apiKey || '').trim() || (reuse ? getKey() : '');
+  const apiKey = d.noKey ? '' : text(input.apiKey) || (reuse ? getKey() : '');
   if (!d.noKey && !apiKey) return { error: 'Paste your API key for this address.' };
   return { provider, baseUrl, model, apiKey };
 }
