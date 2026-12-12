@@ -127,11 +127,15 @@ function restore() {
   saved.forEach((it, i) => {
     if (!it || typeof it.root !== 'object') return;
     const states = it.states && typeof it.states === 'object' ? it.states : {};
+    const now = Date.now();
     for (const s of Object.values(states)) {
-      if (s && s.running && s.endsAt < Date.now()) Object.assign(s, { running: false, left: 0 });
-      // A watcher belongs to one app session. Never restore a stale on duty badge.
-      if (s && typeof s === 'object' && 'stopped' in s)
-        Object.assign(s, { id: null, starting: false, waiting: !s.stopped, timerKey: null });
+      if (s && s.running && s.endsAt <= now) Object.assign(s, { running: false, left: 0 });
+      // Keep the link to a running timer for the badge, never the watcher itself.
+      if (s && typeof s === 'object' && 'stopped' in s) {
+        const timer = states[s.timerKey];
+        if (!timer?.running || !(timer.endsAt > now)) s.timerKey = null;
+        Object.assign(s, { id: null, starting: false, waiting: !s.stopped });
+      }
     }
     const r = it.rect || {};
     const wa = screen.getDisplayNearestPoint({ x: Math.round(r.x || 0), y: Math.round(r.y || 0) }).workArea;

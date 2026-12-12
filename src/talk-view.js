@@ -138,13 +138,17 @@
         const apps = arr(p.apps).map(str).filter(Boolean).slice(0, 8);
         const minutes = Math.min(120, Math.max(1, Number(p.minutes) || 25));
         const s = state(key, { id: null, stopped: false, waiting: true });
+        let status = 'starts with the timer';
+        if (s.stopped) status = 'guard off';
+        else if (s.id) status = 'on guard';
+        else if (s.timerKey && !s.starting) status = 'guard off until resume';
         return h(
           'div',
           base(`guard${s.stopped ? ' cancelled' : ''}`),
           [
             t('span', 'eye', ''),
             h('div', 'reminder-body', [
-              t('div', 'reminder-when', s.stopped ? 'guard off' : !s.id ? 'starts with the timer' : 'on guard'),
+              t('div', 'reminder-when', status),
               t('div', '', apps.length ? `no ${apps.join(', ')}` : 'no distractions'),
             ]),
             s.stopped ? null : t('button', 'btn secondary', 'off', { ev: { kind: 'stop-guard', key } }),

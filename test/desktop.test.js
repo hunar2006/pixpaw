@@ -64,6 +64,24 @@ test('a guard follows the timer onto a desktop card and never starts just from r
   assert.equal(states.get('g').stopped, true);
 });
 
+test('a restored running timer shows the guard is off until a manual resume', async () => {
+  const { states, calls, click } = setup();
+  const guard = { type: 'element', typeName: 'Guard', componentId: 'g', props: { apps: ['YouTube'] } };
+  const badge = () => view(guard, (key) => states.get(key)).kids[1].kids[0].text;
+  Object.assign(states.get('t'), { running: true, endsAt: Date.now() + 60000 });
+  Object.assign(states.get('g'), { timerKey: 't', id: null, starting: false });
+
+  assert.equal(badge(), 'guard off until resume');
+  click(); // pause
+  assert.equal(badge(), 'starts with the timer');
+  assert.deepEqual(calls, []);
+  click(); // resume
+  await Promise.resolve();
+  assert.equal(badge(), 'on guard');
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].mins <= 1);
+});
+
 test('a pause beats a late guard start', async () => {
   const { states, calls, click } = setup();
   click();
