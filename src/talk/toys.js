@@ -8,6 +8,22 @@ const { fromWindow, petWindow, onDesktop } = require('../windows');
 const GRAVITY = 2600; // px/s²
 const MAX_TOYS = 6;
 const toys = new Map(); // id -> toy
+// Stagger the windows for the bounce, but reserve all the cards immediately.
+// This also keeps a quick quit during startup from overwriting the previous desktop.
+const pending = new Set();
+function queue(data, wa, delay) {
+  pending.add(data);
+  setTimeout(() => {
+    pending.delete(data);
+    if (!quitting) spawn(data, wa);
+  }, delay);
+}
+function drop(items, wa) {
+  if (quitting || count() + items.length > MAX_TOYS) return false;
+  items.forEach((it, i) => queue(it, wa, i * 120));
+  persist();
+  return true;
+}
 let loop = null,
   nextKnock = 0,
   knock = null, // { id, dir } while the cat walks over
@@ -45,11 +61,19 @@ function liftClear(t, inset) {
 }
 
 function spawn({ root, states, rect }, wa) {
-  if (toys.size >= MAX_TOYS) remove([...toys.keys()][0]);
   const id = `toy${++seq}`;
   const w = Math.min(420, Math.max(120, Math.round(rect?.width || 300)) + 12),
     h = Math.min(700, Math.max(60, Math.round(rect?.height || 160)) + 12);
-  const t = { id, x: Math.round(rect?.x ?? 200), y: Math.round(rect?.y ?? 200), w, h, vx: (Math.random() - 0.5) * 120, vy: -80 };
+  const t = {
+    id,
+    busy: true,
+    x: Math.round(rect?.x ?? 200),
+    y: Math.round(rect?.y ?? 200),
+    w,
+    h,
+    vx: (Math.random() - 0.5) * 120,
+    vy: -80,
+  };
   if (wa) {
     t.x = Math.max(wa.x, Math.min(t.x, wa.x + wa.width - w));
     t.y = Math.max(wa.y, Math.min(t.y, wa.y + wa.height - h));
@@ -113,6 +137,7 @@ function persist(now = false) {
     store.settings.talkToys = [...toys.values()]
       .filter((t) => !t.knocked && !t.win.isDestroyed())
       .map((t) => ({ root: t.data.root, states: t.data.states, rect: { x: t.x, y: t.y, width: t.w - 12, height: t.h - 12 } }));
+    store.settings.talkToys.push(...pending);
     store.save();
   };
   if (now) write();
@@ -123,7 +148,7 @@ function persist(now = false) {
 function restore() {
   const saved = Array.isArray(store.settings.talkToys) ? store.settings.talkToys.slice(0, MAX_TOYS) : [];
   saved.forEach((it, i) => {
-    if (!it || typeof it.root !== 'object') return;
+    if (it?.root?.type !== 'element') return;
     const states = it.states && typeof it.states === 'object' ? it.states : {};
     const now = Date.now();
     for (const s of Object.values(states)) {
@@ -137,7 +162,7 @@ function restore() {
     }
     const r = it.rect || {};
     const wa = screen.getDisplayNearestPoint({ x: Math.round(r.x || 0), y: Math.round(r.y || 0) }).workArea;
-    setTimeout(() => spawn({ root: it.root, states, rect: r }, wa), i * 80);
+    queue({ root: it.root, states, rect: r }, wa, 2000 + i * 80);
   });
   // knocks wait a while after a restart; the cards were already there
   nextKnock = Date.now() + 90000;
@@ -272,7 +297,7 @@ function startLoop() {
 // every so often the cat picks a toy resting on the taskbar, walks up to it and bats it toward the nearest edge
 function maybeKnock() {
   if (knock && Date.now() > knock.until) knock = null;
-  if (knock || Date.now() < nextKnock || hooks.panelOpen()) return;
+  if (store.settings.hidden || knock || Date.now() < nextKnock || hooks.panelOpen()) return;
   // only while you're not typing or moving the mouse, and then every 5 to 10 minutes
   if (powerMonitor.getSystemIdleTime() < 10) return;
   if (knockToy(true)) nextKnock = Date.now() + 300000 + Math.random() * 300000;
@@ -306,7 +331,7 @@ function knockToy(random = false, targetToy = null) {
   const target = dir < 0 ? t.x + t.w - pb.width * 0.25 : t.x - pb.width * 0.75;
   const goal = Math.round(Math.min(Math.max(target, wa.x), wa.x + wa.width - pb.width));
   const walkSecs = Math.max(15, Math.ceil(Math.abs(goal - pb.x) / 150) + 8);
-  knock = { id: t.id, dir, goal, trip: ++tripSeq, until: Date.now() + walkSecs * 1000 + 500 };
+  knock = { id: t.id, random, dir, goal, trip: ++tripSeq, until: Date.now() + walkSecs * 1000 + 500 };
   hooks.act({
     goto: goal,
     walkSecs,
@@ -321,7 +346,7 @@ function knockToy(random = false, targetToy = null) {
 // the pet window says it got there
 function arrived(trip) {
   if (!knock || trip !== knock.trip) return;
-  const { id, dir, goal, until } = knock;
+  const { id, random, dir, goal, until } = knock;
   const t = toys.get(id),
     pb = hooks.petBounds();
   knock = null;
@@ -329,6 +354,7 @@ function arrived(trip) {
   if (
     !pb ||
     !settled(t) ||
+    (random && t.busy) ||
     Date.now() > until ||
     displayOf(t).id !== screen.getDisplayMatching(pb).id ||
     Math.abs(pb.x - goal) > 16
@@ -441,9 +467,14 @@ function init(h) {
 
 // a @PetDo("knock") button: knock one now
 const knockNow = () => knockToy();
-const count = () => toys.size;
+const count = () => toys.size + pending.size;
 
 function guardEnded(id) {
+  for (const data of pending) {
+    for (const s of Object.values(data.states || {})) {
+      if (s?.id === id) Object.assign(s, { id: null, stopped: true });
+    }
+  }
   for (const t of toys.values()) {
     if (t.win.isDestroyed()) continue;
     for (const s of Object.values(t.data.states || {})) {
@@ -454,4 +485,4 @@ function guardEnded(id) {
   }
 }
 
-module.exports = { guardEnded, init, spawn, remove, knockNow, count, step, fromToy, restore };
+module.exports = { guardEnded, init, drop, remove, knockNow, count, step, fromToy, restore };

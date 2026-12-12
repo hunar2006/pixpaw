@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('talk', {
   reset: () => ipcRenderer.send('talk-reset'),
   close: () => ipcRenderer.send('talk-close'),
   inspect: (on) => ipcRenderer.send('talk-inspect', on),
-  drop: (items) => ipcRenderer.send('talk-drop', items),
+  drop: (items) => ipcRenderer.invoke('talk-drop', items),
   clip: () => ipcRenderer.invoke('talk-clip'),
   test: (c) => ipcRenderer.invoke('talk-test', c),
   openUrl: (url) => ipcRenderer.send('talk-open-url', url),

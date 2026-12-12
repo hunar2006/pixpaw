@@ -655,14 +655,14 @@ function init(options = {}) {
       showClock();
     },
   });
-  ipcMain.on('talk-drop', (e, items) => {
+  ipcMain.handle('talk-drop', (e, items) => {
     if (!fromWindow(e, panel) || !panel.isVisible() || !Array.isArray(items)) return;
     const list = items.slice(0, 4).filter((it) => {
       if (it?.root?.type !== 'element') return false;
       const r = it.rect;
       return r == null || ([r.x, r.y, r.width, r.height].every(Number.isFinite) && r.width > 0 && r.height > 0);
     });
-    if (!list.length) return;
+    if (!list.length || list.length !== items.length) return false;
     const wa = screen.getDisplayMatching(panel.getBounds()).workArea;
     const origin = panel.getContentBounds(),
       zoom = panel.webContents.getZoomFactor();
@@ -670,10 +670,10 @@ function init(options = {}) {
       const r = it.rect;
       if (r) it.rect = { x: origin.x + r.x * zoom, y: origin.y + r.y * zoom, width: r.width * zoom, height: r.height * zoom };
     }
-    closePanel();
     // lowest card first, so the ones above it land on top
     list.sort((a, b) => (b.rect?.y || 0) - (a.rect?.y || 0));
-    list.forEach((it, i) => setTimeout(() => toys.spawn(it, wa), i * 120));
+    if (!toys.drop(list, wa)) return false;
+    closePanel();
     act({ say: 'wheee!', secs: 2, anim: 'play', hold: false });
     // the first drop ever: say what happens to them, so the knock reads as tidying up, not losing things
     if (!settings.talkDropTold) {
@@ -681,6 +681,7 @@ function init(options = {}) {
       store.save();
       act({ say: 'try nap here or knock!', secs: 2 });
     }
+    return true;
   });
   ipcMain.on('talk-sticky', (e, text, color) => {
     if (!fromWindow(e, panel)) return;
@@ -710,7 +711,7 @@ function init(options = {}) {
   });
 
   setTimeout(buildPanel, 1500);
-  setTimeout(() => toys.restore(), 2000);
+  toys.restore();
   setTimeout(greet, 15000);
   setInterval(greet, 60000);
   // another app may own the hotkey; fall back to Ctrl+Alt+Space and tell the panel which one works

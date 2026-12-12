@@ -601,8 +601,10 @@ function keysIn(node, out = new Set()) {
   for (const v of Object.values(node.props || {})) for (const c of Array.isArray(v) ? v : [v]) keysIn(c, out);
   return out;
 }
-$('drop-btn').onclick = () => {
-  const items = [];
+$('drop-btn').onclick = async () => {
+  const items = [],
+    moved = new Set();
+  const original = states;
   // Do not transfer a pending guard id to a second window.
   if (states.get(focusGuard?.key)?.starting) return;
   for (const node of lastRoot?.props?.children || []) {
@@ -612,10 +614,7 @@ $('drop-btn').onclick = () => {
     const r = el?.getBoundingClientRect();
     const keys = keysIn(node);
     const own = [...states].filter(([k]) => keys.has(k));
-    for (const [k, s] of own) {
-      if (s.running) talk.pet({ kind: 'clock', key: k, endsAt: null });
-      states.delete(k); // the toy runs these now
-    }
+    for (const [k] of own) moved.add(k);
     items.push({
       root: node,
       states: Object.fromEntries(own),
@@ -627,8 +626,23 @@ $('drop-btn').onclick = () => {
     statusEl.textContent = 'Nothing to drop yet. Ask me something first!';
     return;
   }
-  talk.drop(items);
-  resetToStarters();
+  $('drop-btn').disabled = true;
+  try {
+    // Keep the panel's timer and ticks until main has room for the entire drop.
+    if (!(await talk.drop(items))) {
+      statusEl.className = 'bad';
+      statusEl.textContent = 'my desk fits six cards. put one away first?';
+      statusEl.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    for (const key of moved) {
+      if (original.get(key)?.running) talk.pet({ kind: 'clock', key, endsAt: null });
+      original.delete(key);
+    }
+    if (original === states) resetToStarters();
+  } finally {
+    $('drop-btn').disabled = false;
+  }
 };
 $('new-btn').onclick = resetToStarters;
 function showSource(source, state) {
