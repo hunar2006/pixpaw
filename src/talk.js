@@ -22,11 +22,11 @@ let info = null,
 const setTail = (px) => document.documentElement.style.setProperty('--tail', `${px}px`);
 setTail(Number(new URLSearchParams(location.search).get('tail')) || 190);
 talk.on('talk-tail', setTail);
-talk.on('guard-ended', (id) => {
-  TalkView.guardEnded(states, id, draw);
+talk.on('guard-ended', (event) => {
+  TalkView.guardEnded(states, event, draw);
   let changed = false;
   for (const p of pinned) {
-    if (p.guard?.id === id) {
+    if (p.guard?.id === event.id) {
       p.guard.id = null;
       p.guard.stopped = true;
       changed = true;
@@ -455,6 +455,7 @@ function onEvent(ev) {
     if (!s) return;
     if (!final && !s.running) return; // wait for the timer's final length, and any guard
     TalkView.changeTimer(states, ev, talk, focusGuard, draw);
+    savePinned();
     talk.pet({ kind: 'clock', key: ev.key, endsAt: s.running ? s.endsAt : null, label: s.label });
     draw();
   } else if (ev.kind === 'wear') {
@@ -494,12 +495,12 @@ function pinRunningTimers() {
       talk.pet({ kind: 'clock', key, endsAt: null });
       talk.pet({ kind: 'clock', key: pinKey(p), endsAt: p.endsAt, label: p.label });
     }
-  savePinned();
+  talk.savePinned(pinned); // these timers just moved out of states
   drawPinned();
 }
 const pinKey = (p) => `pin:${p.endsAt}`;
 // pinned timers come back after a restart, still counting (saved in the app's settings)
-const savePinned = () => talk.savePinned(pinned);
+const savePinned = () => talk.savePinned(TalkView.panelTimers(pinned, states));
 function restorePinned(saved) {
   pinned = (Array.isArray(saved) ? saved : []).filter((p) => p.endsAt > Date.now());
   for (const p of pinned) talk.pet({ kind: 'clock', key: pinKey(p), endsAt: p.endsAt, label: p.label });
@@ -573,7 +574,10 @@ setInterval(() => {
     const fill = el.parentElement.querySelector('.timer-bar .fill');
     if (fill) fill.style.width = `${(1 - s.left / s.total) * 100}%`;
   }
-  if (finished) draw();
+  if (finished) {
+    savePinned();
+    draw();
+  }
   if (pinned.length) {
     const done = pinned.filter((p) => p.endsAt <= Date.now());
     for (const p of done) {
@@ -595,12 +599,6 @@ $('close-btn').onclick = () => talk.close();
 // drop: every card of the answer falls out of the panel onto the desktop as a live toy (with its timer
 // and ticks), and the panel closes. The cat takes it from there.
 const DROPPABLE = ['Card', 'Timer', 'Checklist', 'Choice', 'Stat', 'Progress', 'Row', 'Table', 'Text', 'List'];
-function keysIn(node, out = new Set()) {
-  if (!node || typeof node !== 'object') return out;
-  if (node.componentId) out.add(node.componentId);
-  for (const v of Object.values(node.props || {})) for (const c of Array.isArray(v) ? v : [v]) keysIn(c, out);
-  return out;
-}
 $('drop-btn').onclick = async () => {
   const items = [],
     moved = new Set();
@@ -612,9 +610,8 @@ $('drop-btn').onclick = async () => {
     if (!node || !DROPPABLE.includes(node.typeName) || node.partial) continue;
     const el = node.componentId && answerEl.querySelector(`[data-key="${CSS.escape(node.componentId)}"]`);
     const r = el?.getBoundingClientRect();
-    const keys = keysIn(node);
-    const own = [...states].filter(([k]) => keys.has(k));
-    for (const [k] of own) moved.add(k);
+    const own = TalkView.cardStates(node, states);
+    for (const k of own.keys()) moved.add(k);
     items.push({
       root: node,
       states: Object.fromEntries(own),

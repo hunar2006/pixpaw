@@ -10,6 +10,7 @@ const wa = { x: 0, y: 0, width: 1280, height: 720 };
 require.cache[require.resolve('electron')] = {
   exports: {
     app,
+    safeStorage: {},
     ipcMain: { handle() {}, on() {} },
     screen: { getDisplayNearestPoint: () => ({ workArea: wa }) },
     powerMonitor: {},
@@ -40,7 +41,7 @@ test('a quick quit cannot lose a saved card or a new drop, and overflow never ev
   assert.equal(toys.count(), 4);
   assert.ok(toys.drop([card(4), card(5)], wa));
   assert.equal(toys.drop([card(6)], wa), false);
-  toys.guardEnded('active');
+  toys.guardEnded('active', 'fail');
   app.emit('before-quit');
   store.load();
   const saved = store.settings.talkToys;

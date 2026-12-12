@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld('toy', {
   ask: (text) => ipcRenderer.send('toy-ask', text),
   openUrl: (url) => ipcRenderer.send('talk-open-url', url),
   pet: (a) => ipcRenderer.send('talk-pet', a),
-  onGuardEnd: (fn) => ipcRenderer.on('guard-ended', (_e, id) => fn(id)),
+  onGuardEnd: (fn) => ipcRenderer.on('guard-ended', (_e, event) => fn(event)),
   guard: (apps, minutes, warning) => ipcRenderer.invoke('talk-guard', apps, minutes, warning),
   stopGuard: (id) => ipcRenderer.send('talk-guard-stop', id),
   cancelReminder: (id) => ipcRenderer.send('talk-cancel-reminder', id),

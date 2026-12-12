@@ -397,6 +397,29 @@ test('Windows watcher fails cleanly on startup hang, spawn throw, async error, a
   }
 });
 
+test('a clean Windows deadline after sleep is completion, even before the JS timeout runs', () => {
+  const clock = makeClock(),
+    proc = makeFakeProc(),
+    stops = [];
+  let now = 0;
+  const g = createGuard({
+    platform: 'win32',
+    env: {},
+    now: () => now,
+    setTimeout: clock.setTimeout,
+    clearTimeout: clock.clearTimeout,
+    spawn: () => proc,
+    onBeforeQuit: () => {},
+    onProcessExit: () => {},
+  });
+  g.init({ onStop: (id, why) => stops.push({ id, why }) });
+  const id = g.start({ apps: ['YouTube'], minutes: 5 });
+  now = 301000;
+  proc.finish(0);
+  assert.deepEqual(stops, [{ id, why: 'done' }]);
+  assert.equal(clock.pendingCount(), 0);
+});
+
 test('macOS watcher polls osascript without shell, catches distractions, and fails on repeated startup errors', () => {
   const clock = makeClock();
   const spawned = [];

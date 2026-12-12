@@ -388,15 +388,46 @@
       if (guard) startFocus(states, bridge, ev.key, guard, redraw);
     }
   }
-  function guardEnded(states, id, redraw) {
+  function guardEnded(states, { id, why }, redraw) {
     for (const s of states.values()) {
       if (s.id !== id) continue;
       s.id = null;
-      s.stopped = true;
+      // Only a failed watcher or a deliberate off click disables future rounds.
+      if (why === 'fail') s.stopped = true;
       redraw();
     }
   }
-  const api = { guardEnded, view, actionSteps, effects, petLines, fmt, str, withGuard, changeTimer, pauseFocus };
+  // Inline controls also get component IDs from the OpenUI parser. Carry only
+  // the states under this card so a different timer in the panel stays put.
+  function cardStates(node, states, result = new Map()) {
+    if (node?.type !== 'element') return result;
+    if (states.has(node.componentId)) result.set(node.componentId, states.get(node.componentId));
+    for (const child of arr(node.props?.children)) cardStates(child, states, result);
+    return result;
+  }
+  // Save a countdown as soon as it starts. On restart even the most recent
+  // answer's timers become pins, without saving chat content or reviving a watcher.
+  function panelTimers(pinned, states) {
+    return [...pinned, ...[...states.values()].filter((s) => s.running)].map(({ label, endsAt, total }) => ({
+      label,
+      endsAt,
+      total,
+    }));
+  }
+  const api = {
+    panelTimers,
+    cardStates,
+    guardEnded,
+    view,
+    actionSteps,
+    effects,
+    petLines,
+    fmt,
+    str,
+    withGuard,
+    changeTimer,
+    pauseFocus,
+  };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TalkView = api;
 })(typeof window !== 'undefined' ? window : globalThis);

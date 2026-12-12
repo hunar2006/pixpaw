@@ -695,9 +695,9 @@ function init(options = {}) {
   });
   guard.init({
     act,
-    onStop: (id) => {
-      toPanel('guard-ended', id);
-      toys.guardEnded(id);
+    onStop: (id, why) => {
+      toPanel('guard-ended', { id, why });
+      toys.guardEnded(id, why);
     },
     notify: (text) =>
       Notification.isSupported() && new Notification({ title: `${petName()} caught you!`, body: text, silent: true }).show(),

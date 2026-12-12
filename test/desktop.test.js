@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { resolveConfig } = require('../src/talk/config');
 const { checkAnswer } = require('../src/talk/answer');
 const { pickAnswer, ANSWERS } = require('../src/talk/demo');
-const { withGuard, view, effects, changeTimer, pauseFocus, guardEnded } = require('../src/talk-view');
+const { panelTimers, cardStates, withGuard, view, effects, changeTimer, pauseFocus, guardEnded } = require('../src/talk-view');
 
 test('saved credentials only follow the exact provider and endpoint, on save and on test', () => {
   const saved = { talkProvider: 'nebius', talkBaseUrl: '' };
@@ -60,8 +60,65 @@ test('a guard follows the timer onto a desktop card and never starts just from r
   click();
   await Promise.resolve();
   assert.ok(calls[2].mins <= 0.25 && calls[2].mins > 0.24);
-  guardEnded(states, 'g1', () => {});
+  guardEnded(states, { id: 'g1', why: 'fail' }, () => {});
   assert.equal(states.get('g').stopped, true);
+});
+
+test('a completed or replaced guard can start again, but an explicit off stays off', async () => {
+  for (const why of ['done', 'stop']) {
+    const { states, click, calls, bridge } = setup();
+    click();
+    await Promise.resolve();
+    const timer = states.get('t'),
+      guard = states.get('g');
+    guardEnded(states, { id: 'g1', why }, () => {});
+    assert.equal(guard.id, null);
+    assert.equal(guard.stopped, false);
+    assert.equal(calls.length, 1);
+    if (why === 'done') {
+      Object.assign(timer, { running: false, left: 0 });
+      pauseFocus(states, bridge, 't');
+    } else click();
+    click();
+    await Promise.resolve();
+    assert.equal(guard.id, 'g1');
+    assert.equal(calls.length, 2);
+    guard.stopped = true;
+    guardEnded(states, { id: 'g1', why: 'stop' }, () => {});
+    click();
+    click();
+    assert.equal(calls.length, 2);
+  }
+});
+
+test('inline widgets keep ticks, guard and timer together across a desktop drop', () => {
+  const card = 'Card([Timer(25),Guard(["YouTube"],25),Checklist(["read"])])';
+  for (const program of [
+    'root = Stack([Pet("hi"),' + card + ', Timer(2)])',
+    'root = Stack([Pet("hi"), task, Timer(2)])\ntask = ' + card,
+  ]) {
+    const { root, note } = checkAnswer(program);
+    assert.equal(note, null);
+    const states = new Map();
+    view(root, (key, init) => {
+      states.set(key, init);
+      return init;
+    });
+    const node = root.props.children[1];
+    const [timer, guard, todo] = node.props.children.map((n) => n.componentId);
+    states.get(timer).running = true;
+    states.get(guard).timerKey = timer;
+    states.get(todo).done[0] = true;
+    const dropped = structuredClone(cardStates(node, states));
+    assert.equal(dropped.size, 3);
+    assert.equal(dropped.get(timer).running, true);
+    assert.equal(dropped.get(guard).timerKey, timer);
+    assert.equal(dropped.get(todo).done[0], true);
+    view(node, (key) => {
+      assert.ok(dropped.has(key));
+      return dropped.get(key);
+    });
+  }
 });
 
 test('a restored running timer shows the guard is off until a manual resume', async () => {
@@ -80,6 +137,21 @@ test('a restored running timer shows the guard is off until a manual resume', as
   assert.equal(badge(), 'on guard');
   assert.equal(calls.length, 1);
   assert.ok(calls[0].mins <= 1);
+});
+
+test('an active countdown survives quitting before the next question, without reviving a guard', async () => {
+  const { states, click } = setup();
+  const pin = { label: 'Tea', endsAt: Date.now() + 60000, total: 60 };
+  const pinned = [{ ...pin, guard: { id: 'stale' } }];
+  click();
+  await Promise.resolve();
+  const timer = states.get('t');
+  assert.deepEqual(panelTimers(pinned, states), [pin, { label: timer.label, endsAt: timer.endsAt, total: timer.total }]);
+  click();
+  assert.deepEqual(panelTimers(pinned, states), [pin]);
+  click();
+  states.delete('t'); // the card now owns this countdown
+  assert.deepEqual(panelTimers(pinned, states), [pin]);
 });
 
 test('a pause beats a late guard start', async () => {

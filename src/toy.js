@@ -115,7 +115,7 @@ document.getElementById('nap').onclick = () => toy.visit(id, 'nap');
 document.getElementById('knock').onclick = () => toy.visit(id, 'knock');
 document.getElementById('x').onclick = () => toy.close(id);
 
-toy.onGuardEnd((id) => TalkView.guardEnded(states, id, draw));
+toy.onGuardEnd((event) => TalkView.guardEnded(states, event, draw));
 toy.get(id).then((d) => {
   if (!d) return;
   root = d.root;

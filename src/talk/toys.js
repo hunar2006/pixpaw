@@ -469,18 +469,22 @@ function init(h) {
 const knockNow = () => knockToy();
 const count = () => toys.size + pending.size;
 
-function guardEnded(id) {
+function guardEnded(id, why) {
+  const ended = (s) => {
+    s.id = null;
+    if (why === 'fail') s.stopped = true;
+  };
   for (const data of pending) {
     for (const s of Object.values(data.states || {})) {
-      if (s?.id === id) Object.assign(s, { id: null, stopped: true });
+      if (s?.id === id) ended(s);
     }
   }
   for (const t of toys.values()) {
     if (t.win.isDestroyed()) continue;
     for (const s of Object.values(t.data.states || {})) {
       if (s?.id !== id) continue;
-      Object.assign(s, { id: null, stopped: true });
-      t.win.webContents.send('guard-ended', id);
+      ended(s);
+      t.win.webContents.send('guard-ended', { id, why });
     }
   }
 }

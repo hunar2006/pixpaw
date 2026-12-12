@@ -324,7 +324,11 @@ function createGuard(deps = {}) {
       }
     });
     proc.on('error', () => current === c && !c.stopping && stop(c.id, 'fail'));
-    proc.on('exit', () => current === c && !c.stopping && stop(c.id, 'fail'));
+    // On resume the helper's own deadline may win the race with the JS timer.
+    proc.on('exit', (code) => {
+      if (current !== c || c.stopping) return;
+      stop(c.id, code === 0 && now() >= c.endsAt ? 'done' : 'fail');
+    });
     return true;
   }
 
@@ -445,6 +449,7 @@ function createGuard(deps = {}) {
     const id = `guard${now()}:${++seq}`;
     const c = {
       id,
+      endsAt: now() + mins * 60000,
       proc: null,
       isBad,
       warning: warnText,
