@@ -67,12 +67,12 @@ const HATS = {
 
 // where the hat goes in each animation frame: { x0, y0, s }, worked out once (reading pixels back is slow)
 let hatCache = new Map();
-function drawHat(cell, frameKey) {
+function drawHat(cell, frameKey, anim, f, flip) {
   const grid = hat === 'custom' ? customHat : HATS[hat];
   if (!grid) return;
   let at = hatCache.get(frameKey);
   if (at === undefined) {
-    at = placeHat(cell, grid);
+    at = anchoredHat(cell, grid, anim, f, flip) || placeHat(cell, grid);
     if (hatCache.size > 400) hatCache.clear();
     hatCache.set(frameKey, at);
   }
@@ -87,6 +87,20 @@ function drawHat(cell, frameKey) {
   });
 }
 
+// packs made with scripts/hat-anchors.py say where the head is in every frame ("hat" in the manifest):
+// the brim's center point, facing right, and the hat's pixel size
+function anchoredHat(cell, grid, anim, f, flip) {
+  const a = pet.hat?.frames?.[anim]?.[f];
+  if (!Array.isArray(a)) return null;
+  const s = pet.hat.s || 1;
+  const w = Math.max(...grid.map((r) => r.length)) * s,
+    h = grid.length * s;
+  const side = hat === 'bow' || hat === 'flower'; // these sit to one side of the head, not on top
+  const cx = (flip ? cell - 1 - a[0] : a[0]) + (side ? (flip ? -4 : 4) * s : 0);
+  return { x0: Math.round(cx - w / 2), y0: a[1] - h + s + (side ? 2 * s : 0), s };
+}
+
+// any other pack: find the head from the pixels of this frame
 function placeHat(cell, grid) {
   // find the top of the head in this frame: the first opaque row with body below it and no gap (so a floating
   // heart or sparkle above the head doesn't count), then center on the opaque pixels a few rows down
@@ -597,7 +611,7 @@ function draw(dt) {
   }
   ctx.drawImage(sheet, f * cell, a.row * cell, cell, cell, 0, 0, cell, cell);
   ctx.restore();
-  if (hat) drawHat(cell, key);
+  if (hat) drawHat(cell, key, anim, f, flip);
   placeBubble(key);
 }
 
