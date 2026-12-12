@@ -296,7 +296,7 @@ async function look(text) {
       source: '',
       done: true,
       error:
-        "i can't see your screen yet. in system settings, open privacy & security, then screen recording, and turn on pixpaw. then quit and reopen me. nothing was sent!",
+        'nothing was sent! in system settings → privacy & security → screen & system audio recording, enable pixpaw. quit and reopen me, then tap look.',
     });
     act({ say: 'may i look?', secs: 3, anim: 'wave' });
     return;

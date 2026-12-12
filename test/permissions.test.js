@@ -295,7 +295,7 @@ for (const status of ['denied', 'not-determined', 'restricted', 'unknown'])
     assert.ok(panel.visible);
     assert.equal(updates.length, 1);
     const { error } = updates[0];
-    assert.match(error, /system settings.*screen recording.*reopen/);
+    assert.match(error, /system settings.*screen & system audio recording.*reopen/);
     assert.equal(error, error.toLowerCase());
     assert.ok(!error.includes('-'));
   });

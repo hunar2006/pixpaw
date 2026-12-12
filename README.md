@@ -22,7 +22,13 @@
 
 ## Install
 
-**Download:** grab the installer for your system from [Releases](https://github.com/hunar2006/pixpaw/releases) (Windows `.exe`, Mac `.dmg`, Linux `.AppImage`). The builds aren't code signed, so Windows shows a SmartScreen warning (More info → Run anyway) and Mac needs right click → Open the first time. Installed builds make AI pets with a free Cloudflare key; drawing on your own GPU needs the source version below.
+Get [the latest release](https://github.com/hunar2006/pixpaw/releases/latest). These builds are unsigned. Only open a download you trust.
+
+- **Windows** — Choose the `Setup` executable to install, or the other `.exe` for a portable copy. Windows may show a SmartScreen warning.
+- **Mac** — Choose the `arm64.dmg` for Apple silicon or the other `.dmg` for Intel. Drag Pixpaw to Applications and open it there. If macOS blocks the first launch because it cannot verify the developer, follow [Apple’s first launch instructions](https://support.apple.com/en-us/102445) in System Settings → Privacy & Security. Pixpaw lives in the menu bar.
+- **Linux** — Make the `.AppImage` executable and open it.
+
+To update, quit Pixpaw from its tray or menu bar icon and install the new version. Pixpaw keeps your pets and settings separately. Installed builds can draw AI pets with a Cloudflare key. Drawing on your GPU needs the source version below.
 
 **From source** (needed for the GPU option). You need [Node.js](https://nodejs.org) 22.13 or newer.
 
@@ -33,7 +39,9 @@ npm install
 npm start
 ```
 
-Mango the cat appears above your taskbar and says hi. Right click it (or the tray icon) for a short menu; **Pets and settings…** opens a small panel with every pet, size, roaming, sounds and the AI settings.
+Mango waves above the taskbar. Double click to open Talk. Sounds and daily greetings start off. Turn them on in **Pets and settings…**.
+
+Before sharing your screen, right click the pet and choose **Hide all**. The pet, notes and dropped cards disappear together. Timers keep running and reminders can still notify you. Choose **Show all** from the tray or menu bar to bring them back. Opening Talk also restores the desktop.
 
 ## Ask your pet (it answers with UI)
 
@@ -41,7 +49,7 @@ Press **Ctrl+Shift+Space** (Cmd+Shift+Space on Mac), double click the pet, or ri
 
 Copied a messy email, a recipe or a syllabus? Press **clip** and the pet eats your clipboard and hands back a checklist. Stuck on an error, a form or a long page? Type your question (or nothing) and press **look**: the pet takes one screenshot of the screen it's on and answers about it, say with a checklist of fixes. It only looks when you press look, sends the shot only to the model you picked, and doesn't keep it. Looking needs a model that can see: OpenUI Cloud, Gemini, OpenAI or OpenRouter. Up arrow brings back what you asked before, and **test** in settings checks your key in one click.
 
-Press **drop** in the panel and the answer's cards fall out onto your taskbar as real little windows. They stack, keep working (a timer keeps ticking), stay where you left them after a restart, and you can pick them up and throw them. And once you've finished a card (timer done, everything ticked), the cat eventually walks over and knocks it off the screen, because it's a cat. It leaves the ones you're still using alone, and the **knock** button sends it after that particular card. It also hops up onto the cards, and when you've been away for a while it naps on one. Pick that card up and it falls off, surprised. The pet acts it out too: it says its line in its speech bubble, cheers when you tick everything off, and does a dance when the timer ends.
+Press **drop** in the panel and the answer's cards fall out onto your taskbar as real little windows. The desktop holds six cards. When there isn't enough room, the answer stays in Talk until you put a card away and try again. They stack, keep working (a timer keeps ticking), stay where you left them after a restart, and you can pick them up and throw them. And once you've finished a card (timer done, everything ticked), the cat eventually walks over and knocks it off the screen, because it's a cat. It leaves the ones you're still using alone, and the **knock** button sends it after that particular card. It also hops up onto the cards, and when you've been away for a while it naps on one. Pick that card up and it falls off, surprised. The pet acts it out too: it says its line in its speech bubble, cheers when you tick everything off, and does a dance when the timer ends.
 
 The model never writes paragraphs. It writes [OpenUI Lang](https://www.openui.com/docs/openui-lang/syntax), a few lines that describe an interface, and Pixpaw draws it in pixel art **while it streams in**. Buttons can ask a follow up (`@ToAssistant`), open a link (`@OpenUrl`), or make the pet move (`@PetDo("play")`). Press `</>` before you ask to watch the code and the answer appear side by side.
 
@@ -55,6 +63,8 @@ The model never writes paragraphs. It writes [OpenUI Lang](https://www.openui.co
 | OpenAI, OpenRouter   | Paste your key                                                                                                                                                  |
 | Ollama (offline)     | Install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b`, pick Ollama, done                                                                           |
 | Custom               | Any server with `/chat/completions`                                                                                                                             |
+
+On a Mac, **look** needs [screen recording permission](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac). If asked, enable Pixpaw in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen Pixpaw. Click **look** again when you’re ready. Regular Talk works without this permission.
 
 **Privacy.** Demo answers stay local. A connected provider gets the system prompt, your request and up to four earlier exchanges. **clip** includes copied text. **look** is only available on providers that accept images and sends a screenshot of the pet's display. Close sensitive windows first. **new** clears the model conversation. The focus guard only checks the front window title locally while active. Keys use the OS keychain when available. On systems without secure storage, settings can contain readable keys. The OpenUI parser runs locally and sends nothing at runtime. (Its npm install step sends one anonymous install ping; set `OPENUI_TELEMETRY_DISABLED=1` before `npm install` to skip it.)
 
