@@ -121,12 +121,11 @@ select {
   overflow-wrap: anywhere;
   flex: 1;
   overflow-y: auto;
-  padding: 10px;
-  scrollbar-width: thin;
+  padding: 8px 10px;
 }
 #asked:not(:empty) {
   align-self: flex-end;
-  margin: 0 0 8px auto;
+  margin: 0 0 6px auto;
   width: fit-content;
   max-width: 85%;
   padding: 4px 8px;
@@ -139,10 +138,20 @@ select {
   font-size: 12px;
   padding: 4px 2px;
 }
+#status:empty {
+  display: none;
+}
 #status.bad {
+  margin-top: 4px;
+  padding: 6px 8px;
+  background: var(--paper2);
+  border-left: 3px solid #b3261e;
   color: #b3261e;
   white-space: pre-wrap;
   user-select: text;
+}
+#status-actions {
+  margin-top: 6px;
 }
 #inspector {
   display: flex;
@@ -154,7 +163,8 @@ select {
 .src-head {
   display: flex;
   justify-content: space-between;
-  padding: 10px;
+  align-items: center;
+  padding: 6px 10px;
   color: var(--paper);
   font:
     bold 12px Consolas,
@@ -162,7 +172,19 @@ select {
   border-bottom: 2px solid var(--muted);
 }
 #stream-state {
+  color: var(--paper2);
+}
+#stream-state[data-state='waiting'],
+#stream-state[data-state='drawing'],
+#stream-state[data-state='checking'] {
+  color: #f6d38b;
+}
+#stream-state[data-state='done'] {
   color: #b8eaa8;
+}
+#stream-state[data-state='stopped'],
+#stream-state[data-state='error'] {
+  color: #ffb3c8;
 }
 #source:empty::before {
   content: 'ask me something to see the code here';
@@ -183,6 +205,13 @@ select {
   word-break: break-word;
   user-select: text;
 }
+#source::-webkit-scrollbar-track {
+  background: var(--ink);
+}
+#source::-webkit-scrollbar-thumb {
+  background: var(--muted);
+  border: 2px solid var(--ink);
+}
 
 @media (min-width: 640px) {
   #pages:has(#inspector:not([hidden])) #body {
@@ -197,6 +226,7 @@ select {
   #inspector {
     flex: 0 0 40%;
     min-height: 0;
+    border-top: var(--px) solid var(--ink);
   }
 }
 #title {
@@ -242,7 +272,7 @@ select {
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 .row {
   display: flex;
@@ -288,16 +318,16 @@ select {
 }
 
 .card {
-  padding: 8px;
+  padding: 7px 8px;
   background: #fff;
   border: var(--px) solid var(--ink);
   box-shadow: 3px 3px 0 var(--ink);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 .card-title {
-  margin: -8px -8px 0;
+  margin: -7px -8px 0;
   padding: 4px 8px;
   border-bottom: var(--px) solid var(--ink);
   background: var(--paper2);
@@ -353,7 +383,7 @@ select {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 6px;
+  padding: 3px 6px;
   text-align: left;
   border: 2px solid var(--ink);
   background: var(--paper);
@@ -440,11 +470,11 @@ select {
 .timer {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 .timer-time {
   font:
-    bold 28px ui-monospace,
+    bold 24px ui-monospace,
     Consolas,
     monospace;
   text-align: center;
@@ -521,6 +551,29 @@ select {
   flex-direction: column;
   gap: 8px;
 }
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.settings-head .sub-title {
+  margin-bottom: 0;
+}
+#advanced summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: bold;
+}
+.settings-grid {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.settings-grid > label {
+  min-width: 0;
+}
 #settings label {
   display: flex;
   flex-direction: column;
@@ -530,33 +583,48 @@ select {
 }
 #settings input,
 #settings select {
+  width: 100%;
+  min-width: 0;
   padding: 4px 6px;
   border: 2px solid var(--ink);
   background: #fff;
+  outline: none;
   font-weight: 400;
   user-select: text;
+}
+#settings input:focus,
+#settings select:focus {
+  box-shadow: 2px 2px 0 var(--accent);
+}
+#settings-status:empty {
+  display: none;
 }
 .hint {
   margin: 0;
   font-size: 11px;
+  line-height: 1.35;
   color: var(--muted);
   user-select: text;
 }
 .hint.bad {
   color: #b3261e;
 }
+.hint.good {
+  color: var(--good);
+  font-weight: 600;
+}
 [hidden] {
   display: none !important;
 }
 
-.thinking span {
+.thinking .dots span {
   display: inline-block;
   animation: hop 0.9s steps(3) infinite;
 }
-.thinking span:nth-child(2) {
+.thinking .dots span:nth-child(2) {
   animation-delay: 0.15s;
 }
-.thinking span:nth-child(3) {
+.thinking .dots span:nth-child(3) {
   animation-delay: 0.3s;
 }
 @keyframes hop {
@@ -567,8 +635,8 @@ select {
 
 .starters {
   display: grid;
-  padding: 4px 4px 0;
-  gap: 12px;
+  padding: 2px 2px 0;
+  gap: 9px;
 }
 .starters strong {
   font:
@@ -578,12 +646,35 @@ select {
   letter-spacing: 1px;
   color: var(--accent);
 }
+.mode-tag {
+  flex: none;
+  padding: 1px 5px;
+  border: 2px solid var(--ink);
+  background: var(--paper2);
+  color: var(--ink);
+  font:
+    bold 10px ui-monospace,
+    Consolas,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.mode-tag.demo {
+  background: var(--warn);
+}
+.mode-tag:empty {
+  display: none;
+}
+.starters-grid {
+  display: grid;
+  gap: 9px;
+}
 .trick {
   display: flex;
   align-items: center;
   text-align: left;
-  gap: 14px;
-  padding: 10px;
+  gap: 12px;
+  padding: 8px 10px;
   background: #fff;
   border: 2px solid var(--ink);
   box-shadow: 3px 3px var(--ink);
@@ -614,19 +705,84 @@ select {
   margin-top: 2px;
 }
 .intro {
-  padding: 8px;
+  margin-top: 0;
+  padding: 7px 8px;
+  line-height: 1.35;
   background: var(--paper2);
   border-left: 3px solid var(--warn);
 }
+.intro.live {
+  border-left-color: var(--info);
+}
 @media (max-height: 495px) {
   .trick {
-    padding: 6px;
+    padding: 6px 8px;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .trick canvas {
+    width: 22px;
+    height: 22px;
   }
   .trick span {
     display: none;
   }
-  .starters {
-    gap: 8px;
+  .starters,
+  .starters-grid {
+    gap: 7px;
+  }
+  .intro {
+    padding: 6px 8px;
+  }
+}
+@media (max-height: 440px) {
+  #head {
+    padding: 4px 6px 4px 10px;
+  }
+  #ask {
+    padding: 6px 8px;
+  }
+  #settings {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+  .settings-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  #settings input,
+  #settings select {
+    padding: 3px 6px;
+  }
+}
+@media (max-height: 410px) {
+  #body {
+    padding: 6px 8px;
+  }
+  #pinned {
+    max-height: 52px;
+  }
+  .starters,
+  .starters-grid {
+    gap: 6px;
+  }
+  .starters-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .trick {
+    padding: 6px 7px;
+    gap: 7px;
+    font-size: 12px;
+    line-height: 1.2;
+    box-shadow: 2px 2px var(--ink);
+  }
+  .trick canvas {
+    width: 18px;
+    height: 18px;
+  }
+  .intro {
+    padding: 5px 7px;
+    font-size: 11px;
   }
 }
 
@@ -657,6 +813,17 @@ select {
     Consolas,
     monospace;
   color: #f6d38b;
+}
+.pin-guard {
+  flex: none;
+  padding: 1px 4px;
+  border: 1px solid var(--muted);
+  color: #b8eaa8;
+  font:
+    bold 10px ui-monospace,
+    Consolas,
+    monospace;
+  text-transform: uppercase;
 }
 .pin .icon {
   width: 20px;
@@ -777,7 +944,7 @@ select {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border: 2px solid var(--ink);
   background: var(--paper);
 }
@@ -804,8 +971,12 @@ select {
   }
 }
 
-#clip-btn {
-  padding: 4px 8px;
+#clip-btn,
+#look-btn {
+  padding: 4px 7px;
+}
+#send {
+  padding: 4px 9px;
 }
 
 /* header buttons that only make sense with an answer on screen */
@@ -814,6 +985,12 @@ select {
 }
 .icon.demo {
   background: var(--warn);
+  color: var(--ink);
+}
+.icon.demo:hover,
+.icon.demo.on {
+  background: var(--ink);
+  color: var(--warn);
 }
 
 /* pixel scrollbars instead of the grey default */

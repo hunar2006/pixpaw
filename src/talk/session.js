@@ -396,7 +396,7 @@ async function ask(text, image = null, cfg = config()) {
       lastSent = Date.now();
       let r = parser.set(source, done);
       if (done) ({ source, result: r } = finishAnswer(source, r));
-      toPanel('talk-update', { id, root: r.root, meta: r.meta, source, done });
+      if (!done) toPanel('talk-update', { id, root: r.root, source, done });
       return r;
     };
     try {
@@ -430,7 +430,8 @@ async function ask(text, image = null, cfg = config()) {
     // small models slip on the syntax: show what parsed, then ask once for a fixed version
     const note = repairNote(out.source, out.result);
     if (note && cfg.provider !== 'demo') {
-      act({ say: 'oops, fixing it...', secs: 30, anim: 'sit' });
+      toPanel('talk-update', { id, root: out.result.root, source: out.source, checking: true });
+      act({ say: 'one tiny fix...', secs: 30, anim: 'sit' });
       // The first call already saw the image. A syntax repair only needs the text.
       const fixed = await run([
         ...(image ? [messages[0], { role: 'user', content: text }] : messages),
@@ -438,19 +439,27 @@ async function ask(text, image = null, cfg = config()) {
         { role: 'user', content: note },
       ]);
       if (!fixed) return;
-      if (fixed.result.root) {
+      if (!repairNote(fixed.source, fixed.result)) {
         out = fixed;
         // the panel already spoke the first try's line; say the fixed one
         const pet = findPet(fixed.result.root);
         act(pet ? petLine(pet.props.text, pet.props.mood) : { say: 'fixed it!', secs: 3, anim: 'smile' });
       }
     }
-    // final: desktop effects (hats, notes, reminders) may run now
-    toPanel('talk-update', { id, root: out.result.root, meta: out.result.meta, source: out.source, done: true, final: true });
-    if (!out.result.root) {
-      act({ say: 'hmm, i got confused', secs: 3, anim: 'cry' });
+    // A draft that is still broken must never create desktop notes or reminders.
+    if (repairNote(out.source, out.result)) {
+      toPanel('talk-update', {
+        id,
+        root: null,
+        source: out.source,
+        done: true,
+        error: "i couldn't finish that card. try again?",
+      });
+      act({ say: 'one more try?', secs: 2, anim: 'wave' });
       return;
     }
+    // final: desktop effects (hats, notes, reminders) may run now
+    toPanel('talk-update', { id, root: out.result.root, meta: out.result.meta, source: out.source, done: true, final: true });
     // a screenshot is sent once; later turns only remember that there was one
     history.push(
       { role: 'user', content: image ? `${text} (with a screenshot)` : text },
@@ -551,7 +560,7 @@ function init(options = {}) {
     const started = Date.now();
     const { signal } = (testing = new AbortController());
     try {
-      await streamChat({
+      const response = await streamChat({
         ...cfg,
         messages: PROVIDERS[cfg.provider].cloud
           ? [
@@ -563,6 +572,7 @@ function init(options = {}) {
         timeoutMs: 20000,
         onText: () => {},
       });
+      if (!response.trim()) return { ok: false, error: 'the model sent an empty reply. try again?' };
       return { ok: true, ms: Date.now() - started };
     } catch (err) {
       if (signal.aborted) return { ok: false, error: 'test stopped.' };
@@ -610,8 +620,13 @@ function init(options = {}) {
           .slice(0, 12)
           .replace(/[^WKROYGLBPN.]/g, '.'),
       );
-      act({ wearGrid: rows, ...(a.done ? { anim: 'smile', say: 'how do i look?', secs: 3, sound: 'smile' } : {}) });
-    } else if (a.kind === 'clock' && typeof a.key === 'string') {
+      act({
+        wearGrid: rows,
+        preview: !a.done,
+        ...(a.done ? { anim: 'smile', say: 'how do i look?', secs: 3, sound: 'smile' } : {}),
+      });
+    } else if (a.kind === 'undo-preview') act({ restoreHat: true });
+    else if (a.kind === 'clock' && typeof a.key === 'string') {
       if (Number.isFinite(a.endsAt) && a.endsAt > Date.now())
         clocks.set(a.key, { endsAt: a.endsAt, label: String(a.label || '').slice(0, 30) });
       else clocks.delete(a.key);

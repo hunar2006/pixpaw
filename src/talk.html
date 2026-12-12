@@ -24,23 +24,32 @@
           <div id="asked"></div>
           <div id="answer"></div>
           <div id="status" role="status"></div>
+          <div id="status-actions" class="btns" hidden></div>
         </main>
         <aside id="inspector" hidden>
-          <div class="src-head">OpenUI Lang <span id="stream-state"></span></div>
+          <div class="src-head">OpenUI Lang <span id="stream-state">ready</span></div>
           <pre id="source" tabindex="0"></pre>
         </aside>
       </div>
 
       <form id="settings" hidden>
-        <div class="sub-title">Who answers for your pet</div>
+        <div class="settings-head">
+          <div class="sub-title">Who answers for your pet</div>
+          <span id="settings-active" class="mode-tag"></span>
+        </div>
         <label
           >Provider
           <select id="provider"></select
         ></label>
-        <label id="url-row">Base URL <input id="base-url" spellcheck="false" /></label>
-        <label id="model-row">Model <input id="model" spellcheck="false" /></label>
-        <label id="key-row">API key <input id="api-key" type="password" spellcheck="false" /></label>
         <p class="hint" id="hint"></p>
+        <label id="key-row">API key <input id="api-key" type="password" spellcheck="false" /></label>
+        <details id="advanced">
+          <summary>model and address</summary>
+          <div class="settings-grid">
+            <label id="model-row">Model <input id="model" spellcheck="false" /></label>
+            <label id="url-row">Base URL <input id="base-url" spellcheck="false" /></label>
+          </div>
+        </details>
         <div class="btns">
           <button type="submit" class="btn primary">save</button>
           <button type="button" id="test-settings" class="btn secondary">test</button>
@@ -57,7 +66,7 @@
           type="button"
           id="look-btn"
           class="btn secondary"
-          title="Let the pet look at your screen (only when you press this)"
+          title="Send one screenshot of this display to the selected model"
         >
           look
         </button>

@@ -67,14 +67,16 @@ const petWindow = () => win;
 const HAT_NAMES = ['party', 'crown', 'santa', 'wizard', 'bow', 'flower'];
 function petAct(a) {
   if (!win || win.isDestroyed() || !a) return;
-  if ('wear' in a) {
+  if (a.restoreHat) {
+    a = settings.hat === 'custom' ? { wearGrid: settings.hatGrid } : { wear: settings.hat };
+  } else if ('wear' in a) {
     settings.hat = HAT_NAMES.includes(a.wear) ? a.wear : null;
     settings.hatGrid = null;
     store.save();
-  } else if (Array.isArray(a.wearGrid) && a.wearGrid.some((r) => /[^.]/.test(r))) {
+  } else if (!a.preview && Array.isArray(a.wearGrid) && a.wearGrid.some((r) => /[^.]/.test(r))) {
     settings.hat = 'custom';
     settings.hatGrid = a.wearGrid.slice(0, 10).map((r) => String(r).slice(0, 12));
-    if (a.say) store.save(); // drawn hats stream in row by row; save once the last row is in
+    store.save();
   }
   win.webContents.send('act', a);
 }

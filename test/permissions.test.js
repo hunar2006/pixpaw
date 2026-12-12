@@ -166,6 +166,34 @@ test('hide all covers late windows and restores only the ones still open', () =>
   card.emit('closed');
 });
 
+test('an empty model reply fails the connection test', async () => {
+  reply = answer('');
+  const result = await send('talk-test', gemini);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /empty/);
+});
+
+test('a broken repair never commits a partial answer or schedules its desktop effects', async () => {
+  reply = answer('root = Stack([note, missing])\nnote = Sticky("draft")');
+  send('talk-ask', 'show a note');
+  await until(() => updates.some((u) => u.error));
+  assert.equal(requests.length, 2);
+  assert.ok(updates.some((u) => u.checking));
+  assert.ok(!updates.some((u) => u.final));
+});
+
+test('a streamed hat is only saved on completion and stop can restore the previous one', () => {
+  send('talk-pet', { kind: 'wear', item: 'crown' });
+  send('talk-pet', { kind: 'drawhat', rows: ['.W.'], done: false });
+  assert.equal(settings.hat, 'crown');
+  send('talk-pet', { kind: 'undo-preview' });
+  assert.deepEqual(acts.at(-1), { wear: 'crown' });
+  send('talk-pet', { kind: 'drawhat', rows: ['.W.', 'GGG'], done: true });
+  assert.equal(settings.hat, 'custom');
+  assert.deepEqual(settings.hatGrid, ['.W.', 'GGG']);
+  send('talk-pet', { kind: 'wear', item: 'none' });
+});
+
 test('opening the panel sends nothing', async () => {
   talk.openPanel();
   talk.openPanel({ settings: true });
