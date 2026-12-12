@@ -11,6 +11,7 @@ const {
   clipboard,
   powerMonitor,
   desktopCapturer,
+  systemPreferences,
 } = require('electron');
 const path = require('path');
 const { createStreamingParser } = require('@openuidev/lang-core');
@@ -35,6 +36,7 @@ let hotkey = null,
   panel = null,
   history = [],
   current = null,
+  testing = null, // the connection test in flight, so closing or saving stops it too
   seq = 0;
 
 // ---------- the pet ----------
@@ -67,7 +69,7 @@ function petName() {
 const petLine = (text, mood) => ({
   say: short(String(text || '').toLowerCase()),
   secs: 4,
-  anim: MOOD_ANIM[mood] || 'smile',
+  anim: Object.hasOwn(MOOD_ANIM, mood) ? MOOD_ANIM[mood] : 'smile',
   sound: 'smile',
 });
 
@@ -103,6 +105,13 @@ function saveConfig(input) {
   if (error) return { ok: false, error };
   const d = PROVIDERS[provider];
   const previous = config();
+  // the key goes first: if the keychain refuses it, the old key must not end up paired with the new address
+  try {
+    if (apiKey && (apiKey !== previous.apiKey || !settings.talkKey)) store.setSecret('talkKey', apiKey);
+  } catch {
+    return { ok: false, error: "i couldn't save that key, so nothing changed. unlock your keychain and try again?" };
+  }
+  testing?.abort();
   if (previous.provider !== provider || previous.baseUrl !== baseUrl || previous.model !== model || previous.apiKey !== apiKey) {
     current?.abort();
     history = []; // earlier questions (including clips) belong to the previous provider
@@ -111,7 +120,6 @@ function saveConfig(input) {
   settings.talkBaseUrl = baseUrl === d.baseUrl ? '' : baseUrl;
   settings.talkModel = model === d.model ? '' : model;
   if (!apiKey) settings.talkKey = '';
-  else if (apiKey !== previous.apiKey || !settings.talkKey) store.setSecret('talkKey', apiKey);
   store.save();
   return { ok: true };
 }
@@ -188,6 +196,7 @@ function buildPanel() {
   );
   panel.on('closed', () => {
     current?.abort();
+    testing?.abort();
     panel = null;
     act({ hold: false });
   });
@@ -212,23 +221,11 @@ function openPanel(opts = {}) {
   if (panelReady) showPanel(opts);
   else showWhenReady = true;
   act({ hold: true, say: 'yes?', secs: 2, anim: 'wave' });
-  warmUp();
-}
-
-// open a connection to the model while you type, so the first answer starts sooner
-let lastWarm = 0;
-function warmUp() {
-  const c = config();
-  if (c.provider === 'demo' || Date.now() - lastWarm < 60000) return;
-  lastWarm = Date.now();
-  const headers = c.apiKey ? { Authorization: `Bearer ${c.apiKey}` } : {};
-  fetch(c.baseUrl.replace(/\/+$/, '') + '/models', { headers, signal: AbortSignal.timeout(5000) })
-    .then((r) => r.body?.cancel())
-    .catch(() => {});
 }
 
 function closePanel() {
   current?.abort();
+  testing?.abort();
   act({ say: '', secs: 0 }); // clear a leftover "hmm..."
 
   if (panel && !panel.isDestroyed()) panel.hide();
@@ -269,6 +266,7 @@ function askInPanel(text) {
 // the question to the model you picked and nowhere else, and not kept
 async function look(text) {
   current?.abort();
+  current = null; // so the old answer's cleanup can't wipe what the pet says next
   const cfg = config();
   if (!PROVIDERS[cfg.provider]?.vision) {
     const name = PROVIDERS[cfg.provider]?.label || cfg.provider;
@@ -283,6 +281,21 @@ async function look(text) {
           : `${name} can't see pictures. Pick OpenUI Cloud or Gemini (both free) in the model settings to use look.`,
     });
     act({ say: "i can't see from here", secs: 3, anim: 'cry' });
+    return;
+  }
+  // Without permission macOS still hands over a picture, but only of the wallpaper and our own windows: never send it.
+  // Asking for it is what brings up the system prompt and puts Pixpaw in the list, so ask, and drop the result.
+  if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
+    desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => {});
+    toPanel('talk-update', {
+      id: ++seq,
+      root: null,
+      source: '',
+      done: true,
+      error:
+        "i can't see your screen yet. in system settings, open privacy & security, then screen recording, and turn on pixpaw. then quit and reopen me. nothing was sent!",
+    });
+    act({ say: 'may i look?', secs: 3, anim: 'wave' });
     return;
   }
   act({ say: 'let me look...', secs: 2, anim: 'sit' });
@@ -317,14 +330,11 @@ async function look(text) {
       root: null,
       source: '',
       done: true,
-      error:
-        process.platform === 'darwin'
-          ? "I couldn't take a screenshot. Allow Pixpaw under System Settings > Privacy > Screen Recording."
-          : "I couldn't take a screenshot of this screen.",
+      error: "I couldn't take a screenshot of this screen.",
     });
     return;
   }
-  ask(text, image);
+  ask(text, image, cfg); // the model that was picked when look was pressed, never a later one
 }
 
 // once a day the pet offers a starter: plan the morning, wind down at night. Only while you're at the computer,
@@ -352,12 +362,11 @@ const toPanel = (channel, v) => panel && !panel.isDestroyed() && panel.webConten
 
 // ---------- asking ----------
 
-async function ask(text, image = null) {
+async function ask(text, image = null, cfg = config()) {
   current?.abort();
   const id = ++seq;
   const controller = new AbortController();
   current = controller;
-  const cfg = config();
   const messages = [
     { role: 'system', content: systemPrompt({ petName: petName(), cloud: !!PROVIDERS[cfg.provider]?.cloud }) },
     ...history.slice(-8),
@@ -393,6 +402,7 @@ async function ask(text, image = null) {
         messages: msgs,
         signal: controller.signal,
         onText: (full) => {
+          if (current !== controller || controller.signal.aborted) return; // a late chunk after stop, new or a switch
           source = cleanOpenUI(full);
           // re-parse at most every 40ms; the parser takes the whole text so far each time
           if (Date.now() - lastSent > 40) send(false);
@@ -530,10 +540,12 @@ function init() {
   });
   ipcMain.handle('talk-test', async (e, c) => {
     if (!fromWindow(e, panel)) return { ok: false };
+    testing?.abort();
     const cfg = resolveInput(c);
     if (cfg.error) return { ok: false, error: cfg.error };
     if (cfg.provider === 'demo') return { ok: true, ms: 0 };
     const started = Date.now();
+    const { signal } = (testing = new AbortController());
     try {
       await streamChat({
         ...cfg,
@@ -543,11 +555,13 @@ function init() {
               { role: 'user', content: 'Say hello with just one Pet in a Stack.' },
             ]
           : [{ role: 'user', content: 'Reply with ok' }],
+        signal,
         timeoutMs: 20000,
         onText: () => {},
       });
       return { ok: true, ms: Date.now() - started };
     } catch (err) {
+      if (signal.aborted) return { ok: false, error: 'test stopped.' };
       return { ok: false, error: friendlyError(err, cfg) };
     }
   });
@@ -577,7 +591,8 @@ function init() {
       act({ anim: a.move, secs: 2.5, sound: a.move === 'cry' ? 'cry' : 'wave' });
     else if (a.kind === 'timer-done') {
       act({ say: "time's up!", secs: 12, anim: 'play', sound: 'done' });
-      if (Notification.isSupported()) new Notification({ title: petName(), body: `${a.label || 'Timer'} is done!` }).show();
+      if (Notification.isSupported())
+        new Notification({ title: petName(), body: `${String(a.label || 'Timer').slice(0, 40)} is done!` }).show();
     } else if (a.kind === 'wear' && HATS.includes(a.item)) {
       act(
         a.item === 'none'
